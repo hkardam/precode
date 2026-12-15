@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PreCode</title>
+<meta name="claude:search" content="An interactive demo of PreCode, a planning layer that sits before the code: a dashboard of pending tasks, reviews and pull requests, a task tool where assignees answer with text, media, diagram and code blocks, a When-If-Then workflow builder, projects and teams, and integrations with Slack and MCP servers. It includes a mock IDE extension that turns approved solutions into prompts and sends them to coding agents over MCP. A Surfaces page maps the web app, MCP server, GitHub/GitLab app, chat bot, rules files, IDE extension and tracker app to the people and stages each serves, and a mock GitLab merge request shows a required design check that comments on drift and blocks the merge until it is fixed or approved as a Circuit Breaker delta. Neutral light and dark surfaces with a teal brand and an amber handoff accent, like a project tracker or developer workflow tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/components.css">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body class="pc-root">
+<div class="pc-shell">
+  <nav class="pc-nav" id="nav" aria-label="Main"><div class="pc-nav__brand"><span class="pc-nav__mark"></span>PreCode</div></nav>
+  <main class="pc-main" id="main" tabindex="-1"><p class="pc-muted">Loading PreCode…</p></main>
+</div>
+<div id="overlay"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="assets/data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
