@@ -1,0 +1,15 @@
+{
+  "name": "@cadence/workspace",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/node": "^20"
+  }
+}

@@ -1,22 +1,28 @@
 import { z } from 'zod';
 import {
+  checkResultSchema,
   dashboardSchema,
   meSchema,
   memberSchema,
+  newTokenSchema,
   projectSchema,
   taskDetailSchema,
   taskSummarySchema,
+  tokenSchema,
 } from './models.ts';
 import type {
   AtVersionInput,
+  CheckInput,
   CreateNoteInput,
   CreateProjectInput,
   CreateTaskInput,
+  CreateTokenInput,
   LoginInput,
   MessageInput,
   RequestChangesInput,
   SaveSolutionInput,
   TaskFilter,
+  TokenLoginInput,
   UpdateTaskInput,
 } from './requests.ts';
 
@@ -37,19 +43,27 @@ export class ApiError extends Error {
 export interface ClientOptions {
   /** Empty for the web app, which is served from the same origin as the API. */
   baseUrl?: string;
+  /** For the command line and bots. The web app uses its session cookie. */
+  token?: string;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
-export function createClient({ baseUrl = '', fetch: send = (url, init) => fetch(url, init) }: ClientOptions = {}) {
+export function createClient({
+  baseUrl = '',
+  token,
+  fetch: send = (url, init) => fetch(url, init),
+}: ClientOptions = {}) {
   async function request<T>(method: string, path: string, schema: z.ZodType<T> | null, body?: unknown): Promise<T> {
     let response: Response;
     try {
       response = await send(`${baseUrl}/api${path}`, {
         method,
         credentials: 'same-origin',
-        ...(body === undefined
-          ? {}
-          : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+        headers: {
+          ...(token && { authorization: `Bearer ${token}` }),
+          ...(body !== undefined && { 'content-type': 'application/json' }),
+        },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
       });
     } catch {
       throw new ApiError(0, 'offline', 'Could not reach Cadence. Check your connection and try again.');
@@ -69,6 +83,12 @@ export function createClient({ baseUrl = '', fetch: send = (url, init) => fetch(
     me: () => request('GET', '/auth/me', meSchema),
     login: (input: LoginInput) => request('POST', '/auth/login', meSchema, input),
     logout: () => request<void>('POST', '/auth/logout', null),
+
+    loginForToken: (input: TokenLoginInput) => request('POST', '/auth/token', newTokenSchema, input),
+    tokens: () => request('GET', '/tokens', z.array(tokenSchema)),
+    createCheckToken: (input: CreateTokenInput) => request('POST', '/tokens', newTokenSchema, input),
+    revokeToken: (id: string) => request<void>('DELETE', `/tokens/${encodeURIComponent(id)}`, null),
+    check: (input: CheckInput) => request('POST', '/checks', checkResultSchema, input),
 
     dashboard: () => request('GET', '/dashboard', dashboardSchema),
     members: () => request('GET', '/members', z.array(memberSchema)),

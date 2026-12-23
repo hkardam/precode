@@ -17,7 +17,8 @@
     "setup": "bun install && bun run db:up && bun run db:migrate && bun run db:seed",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun run --filter '*' test",
-    "build": "bun run --filter '@cadence/web' build"
+    "build": "bun run --filter '@cadence/web' build",
+    "build:cli": "bun run --filter '@cadence/cli' build"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

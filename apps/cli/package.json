@@ -1,0 +1,24 @@
+{
+  "name": "@cadence/cli",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "cadence": "dist/cadence.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "bun build src/main.ts --target=node --outfile=dist/cadence.js",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@cadence/contracts": "workspace:*",
+    "@cadence/workspace": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20"
+  }
+}

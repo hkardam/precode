@@ -13,6 +13,15 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.input<typeof loginSchema>;
 
+const tokenName = z.string().trim().min(1).max(80);
+
+/** Signing in from the command line. The name tells people's computers apart. */
+export const tokenLoginSchema = loginSchema.extend({ tokenName });
+export type TokenLoginInput = z.input<typeof tokenLoginSchema>;
+
+export const createTokenSchema = z.object({ name: tokenName });
+export type CreateTokenInput = z.input<typeof createTokenSchema>;
+
 export const createProjectSchema = z.object({
   name: z.string().trim().min(1).max(120),
   client: z.string().trim().max(120).default(''),
@@ -77,3 +86,10 @@ export const createNoteSchema = z
     path: ['proposed'],
   });
 export type CreateNoteInput = z.input<typeof createNoteSchema>;
+
+export const checkSchema = z.object({
+  /** Null when no task key was found in the branch or the title. */
+  taskKey: z.string().max(40).nullable(),
+  repo: z.string().max(200).nullable(),
+});
+export type CheckInput = z.input<typeof checkSchema>;

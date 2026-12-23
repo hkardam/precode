@@ -26,11 +26,13 @@ Sample accounts all use the password `cadence`:
 apps/
   server/      API, business rules and database (Bun, Hono, Drizzle, Postgres)
   web/         Web app (React, Vite)
+  cli/         The `cadence` command, for developers and GitLab CI (runs on Node 20 or newer)
 packages/
   contracts/   Request and response types, validation, and the typed API client
   ui/          Design tokens and shared React components
-infra/         Local Postgres
-docs/prototype/  The original static prototype, kept as the design reference
+  workspace/   Local git and the saved sign-in, for the command line and later the desktop app
+infra/         Local Postgres, the command line's Docker image, and the GitLab job
+docs/prototype/  The original static prototype, kept as the design reference. It still uses the old name, PreCode
 ```
 
 Rules that keep it tidy:
@@ -38,7 +40,36 @@ Rules that keep it tidy:
 - Only `apps/server` touches the database. Everything else calls the API through `@cadence/contracts`.
 - Each server module keeps its rules in `service.ts`. Routes only translate HTTP, and bots will do the same for chat.
 - Who may do what is decided in `apps/server/src/modules/tasks/policy.ts`. The API sends the result as `can`, so clients never repeat the rules.
-- Packages the desktop app will share must use `node:` APIs, not `Bun.*`, because Electron runs Node.
+- `apps/cli` and `packages/workspace` must use `node:` APIs, not `Bun.*`: they run on Node, and so will the desktop app.
+
+## The `cadence` command
+
+```sh
+bun run build:cli
+cd apps/cli && bun link   # puts `cadence` on your PATH
+
+cadence login --server http://localhost:4100
+cadence tasks             # your tasks and reviews
+cadence check             # run inside any git repo
+```
+
+`check` finds the task key in the branch name, such as `cad-147-delivery-otp-check`, and asks the server whether that task's solution is approved:
+
+| Result | When | Exit code |
+|---|---|---|
+| Passed | The solution is approved | 0 |
+| Failed | The solution is not approved, or the task does not exist | 1 |
+| Warning | No task is linked, or the task is for another repo | 2 |
+| Could not run | Not signed in, server unreachable, and so on | 3 |
+
+It does not compare the code with the solution yet, and sends no code to the server. The rules are in `apps/server/src/modules/checks/service.ts`.
+
+### In GitLab CI
+
+1. Host the server where your runners can reach it, over https.
+2. Build the image and push it to a registry: `docker build -f infra/cli.Dockerfile -t <registry>/cadence-cli .`
+3. As a lead or admin, run `cadence tokens create <name>`. The token can only run checks.
+4. Add the job in `infra/gitlab/cadence-check.yml` to the repo. The variables it needs are listed at the top.
 
 ## Commands
 
@@ -47,6 +78,7 @@ Rules that keep it tidy:
 | `bun run test` | All tests. The server tests need Postgres running (`bun run db:up`) |
 | `bun run typecheck` | Type check every package |
 | `bun run build` | Production build of the web app |
+| `bun run build:cli` | Build the `cadence` command into `apps/cli/dist` |
 | `bun run db:generate` | Create a migration after changing `apps/server/src/db/schema.ts` |
 | `bun run db:migrate` | Apply migrations |
 | `bun run db:reset` | **Deletes all local data**, then adds the sample data again |
@@ -56,6 +88,6 @@ Local development needs no configuration. To change a port or the database, copy
 
 ## Not built yet
 
-1. `apps/cli` and `packages/workspace`: sign in, list tasks, and check a diff in GitLab CI
+1. Comparing the code in a merge request with the approved solution, as part of `cadence check`
 2. Slack, Google Chat, Google Meet and GitLab integrations, inside `apps/server`
 3. `apps/desktop`, in Electron

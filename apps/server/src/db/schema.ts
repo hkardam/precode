@@ -3,6 +3,7 @@ import {
   noteKindSchema,
   roleSchema,
   taskStatusSchema,
+  tokenScopeSchema,
   type Section,
 } from '@cadence/contracts';
 import { sql } from 'drizzle-orm';
@@ -26,6 +27,7 @@ const values = <T extends string>(options: readonly T[]) => options as [T, ...T[
 export const roleEnum = pgEnum('role', values(roleSchema.options));
 export const taskStatusEnum = pgEnum('task_status', values(taskStatusSchema.options));
 export const noteKindEnum = pgEnum('note_kind', values(noteKindSchema.options));
+export const tokenScopeEnum = pgEnum('token_scope', values(tokenScopeSchema.options));
 export const activityKindEnum = pgEnum('activity_kind', values(activityKindSchema.options));
 
 const id = () => uuid().primaryKey().defaultRandom();
@@ -60,6 +62,25 @@ export const sessions = pgTable(
   (t) => [index().on(t.userId)],
 );
 
+/** For the command line and GitLab CI. Browsers use sessions. */
+export const apiTokens = pgTable(
+  'api_tokens',
+  {
+    id: id(),
+    /** SHA-256 of the token, as for sessions. */
+    tokenHash: text().notNull().unique(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    scope: tokenScopeEnum().notNull(),
+    lastUsedAt: at(),
+    expiresAt: at().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
 export const projects = pgTable('projects', {
   id: id(),
   name: text().notNull().unique(),
@@ -72,7 +93,7 @@ export const projects = pgTable('projects', {
 export const tasks = pgTable(
   'tasks',
   {
-    /** Shown as CAD-<number>. */
+    /** Shown as CAD-<number>. See task-key.ts in contracts. */
     number: integer().primaryKey().generatedByDefaultAsIdentity(),
     title: text().notNull(),
     description: text().notNull().default(''),

@@ -1,10 +1,11 @@
-import type {
-  createTaskSchema,
-  messageSchema,
-  TaskDetail,
-  taskFilterSchema,
-  TaskSummary,
-  updateTaskSchema,
+import {
+  taskKeyPrefix,
+  type createTaskSchema,
+  type messageSchema,
+  type TaskDetail,
+  type taskFilterSchema,
+  type TaskSummary,
+  type updateTaskSchema,
 } from '@cadence/contracts';
 import { and, eq, ilike, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -30,7 +31,7 @@ export function listTasks(db: Db, actor: Actor, filter: z.output<typeof taskFilt
         ? or(
             ilike(tasks.title, pattern),
             ilike(tasks.description, pattern),
-            sql`'CAD-' || ${tasks.number} ilike ${pattern}`,
+            sql`${taskKeyPrefix}::text || ${tasks.number} ilike ${pattern}`,
           )
         : undefined,
     ),

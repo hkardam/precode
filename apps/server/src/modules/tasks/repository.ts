@@ -1,5 +1,7 @@
 import {
   sectionText,
+  taskKey,
+  taskNumberOf,
   taskStatusSchema,
   type Activity,
   type Note,
@@ -15,12 +17,12 @@ import { permissionsFor, type Actor } from './policy.ts';
 
 export type TaskRow = typeof tasks.$inferSelect;
 
-export const keyOf = (number: number) => `CAD-${number}`;
+export const keyOf = taskKey;
 
 export function numberFrom(key: string): number {
-  const match = /^CAD-(\d{1,9})$/i.exec(key);
-  if (!match) throw notFound('Task');
-  return Number(match[1]);
+  const number = taskNumberOf(key);
+  if (number === null) throw notFound('Task');
+  return number;
 }
 
 /** Loads a task and holds it until the transaction ends, so two people cannot change it at once. */

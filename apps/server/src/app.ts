@@ -6,7 +6,9 @@ import { ZodError } from 'zod';
 import type { Db } from './db/client.ts';
 import { AppError, notFound } from './lib/errors.ts';
 import type { AppEnv } from './lib/http.ts';
-import { authRoutes, requireSession } from './modules/auth/routes.ts';
+import { authRoutes, requireActor } from './modules/auth/routes.ts';
+import { tokenRoutes } from './modules/auth/token-routes.ts';
+import { checkRoutes } from './modules/checks/routes.ts';
 import { dashboardRoutes } from './modules/dashboard/routes.ts';
 import { memberRoutes } from './modules/members/routes.ts';
 import { projectRoutes } from './modules/projects/routes.ts';
@@ -37,8 +39,11 @@ export function createApp({ db, webOrigin, logError = console.error }: AppOption
   app.get('/health', (c) => c.json({ ok: true }));
   app.route('/auth', authRoutes(db, { secureCookie: webOrigin.startsWith('https:') }));
 
-  // Everything below needs a signed-in user.
-  app.use(requireSession(db));
+  app.route('/checks', checkRoutes(db));
+
+  // Everything below needs a signed-in user or a full token.
+  app.use(requireActor(db));
+  app.route('/tokens', tokenRoutes(db));
   app.route('/dashboard', dashboardRoutes(db));
   app.route('/members', memberRoutes(db));
   app.route('/projects', projectRoutes(db));

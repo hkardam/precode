@@ -183,3 +183,29 @@ export const dashboardSchema = z.object({
   activity: z.array(activitySchema),
 });
 export type Dashboard = z.infer<typeof dashboardSchema>;
+
+/** A full token acts as its owner. A check token can only run the merge request check. */
+export const tokenScopeSchema = z.enum(['full', 'check']);
+export type TokenScope = z.infer<typeof tokenScopeSchema>;
+
+export const tokenSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  scope: tokenScopeSchema,
+  owner: userRefSchema,
+  createdAt: timestamp,
+  lastUsedAt: timestamp.nullable(),
+  expiresAt: timestamp,
+});
+export type Token = z.infer<typeof tokenSchema>;
+
+/** The only response that ever contains the token itself. */
+export const newTokenSchema = tokenSchema.extend({ secret: z.string() });
+export type NewToken = z.infer<typeof newTokenSchema>;
+
+export const checkResultSchema = z.object({
+  outcome: z.enum(['passed', 'warning', 'failed']),
+  task: z.object({ key: z.string(), title: z.string(), status: taskStatusSchema }).nullable(),
+  findings: z.array(z.object({ level: z.enum(['error', 'warning']), message: z.string() })),
+});
+export type CheckResult = z.infer<typeof checkResultSchema>;

@@ -1,0 +1,20 @@
+# Checks that each merge request has an approved solution in Cadence.
+# Copy this job into the .gitlab-ci.yml of a repo, or include this file from it.
+#
+# Set these under Settings > CI/CD > Variables, for the project or its group:
+#   CADENCE_URL        the address of your Cadence server
+#   CADENCE_TOKEN      from "cadence tokens create <name>". Mask it, and leave "Protect variable" off.
+#   CADENCE_CLI_IMAGE  where you pushed the image built from infra/cli.Dockerfile
+#
+# Turn on "Pipelines must succeed" under Settings > Merge requests to block merges when the check fails.
+cadence-check:
+  stage: test
+  image: $CADENCE_CLI_IMAGE
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: "0" # The check compares with the target branch, so it needs the full history.
+  script:
+    - cadence check
+  allow_failure:
+    exit_codes: 2 # A warning, such as no linked task. Remove this to block those merges too.
