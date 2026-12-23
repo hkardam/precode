@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import {
+  addPersonResultSchema,
   checkResultSchema,
   dashboardSchema,
+  invitePreviewSchema,
+  inviteSchema,
   meSchema,
   memberSchema,
   newTokenSchema,
@@ -11,6 +14,7 @@ import {
   tokenSchema,
 } from './models.ts';
 import type {
+  AddPersonInput,
   AtVersionInput,
   CheckInput,
   CreateNoteInput,
@@ -21,8 +25,10 @@ import type {
   MessageInput,
   RequestChangesInput,
   SaveSolutionInput,
+  SignUpInput,
   TaskFilter,
   TokenLoginInput,
+  UpdateMemberInput,
   UpdateTaskInput,
 } from './requests.ts';
 
@@ -77,10 +83,12 @@ export function createClient({
   }
 
   const task = (key: string) => `/tasks/${encodeURIComponent(key)}`;
+  const project = (id: string) => `/projects/${encodeURIComponent(id)}`;
   const note = (id: string) => `/notes/${encodeURIComponent(id)}`;
 
   return {
     me: () => request('GET', '/auth/me', meSchema),
+    signUp: (input: SignUpInput) => request('POST', '/auth/sign-up', meSchema, input),
     login: (input: LoginInput) => request('POST', '/auth/login', meSchema, input),
     logout: () => request<void>('POST', '/auth/logout', null),
 
@@ -91,9 +99,22 @@ export function createClient({
     check: (input: CheckInput) => request('POST', '/checks', checkResultSchema, input),
 
     dashboard: () => request('GET', '/dashboard', dashboardSchema),
-    members: () => request('GET', '/members', z.array(memberSchema)),
     projects: () => request('GET', '/projects', z.array(projectSchema)),
     createProject: (input: CreateProjectInput) => request('POST', '/projects', projectSchema, input),
+
+    members: (projectId: string) => request('GET', `${project(projectId)}/members`, z.array(memberSchema)),
+    addPerson: (projectId: string, input: AddPersonInput) =>
+      request('POST', `${project(projectId)}/members`, addPersonResultSchema, input),
+    updateMember: (projectId: string, userId: string, input: UpdateMemberInput) =>
+      request<void>('PATCH', `${project(projectId)}/members/${encodeURIComponent(userId)}`, null, input),
+    removeMember: (projectId: string, userId: string) =>
+      request<void>('DELETE', `${project(projectId)}/members/${encodeURIComponent(userId)}`, null),
+    invites: (projectId: string) => request('GET', `${project(projectId)}/invites`, z.array(inviteSchema)),
+    revokeInvite: (projectId: string, id: string) =>
+      request<void>('DELETE', `${project(projectId)}/invites/${encodeURIComponent(id)}`, null),
+    invite: (secret: string) => request('GET', `/invites/${encodeURIComponent(secret)}`, invitePreviewSchema),
+    acceptInvite: (secret: string) =>
+      request('POST', `/invites/${encodeURIComponent(secret)}/accept`, z.object({ projectId: z.uuid() })),
 
     tasks: (filter: TaskFilter = {}) => {
       const query = new URLSearchParams(

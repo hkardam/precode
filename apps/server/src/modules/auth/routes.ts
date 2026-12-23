@@ -1,10 +1,10 @@
-import { loginSchema, tokenLoginSchema, type Me, type TokenScope } from '@cadence/contracts';
+import { loginSchema, signUpSchema, tokenLoginSchema, type Me, type TokenScope } from '@cadence/contracts';
 import { sql } from 'drizzle-orm';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Db } from '../../db/client.ts';
 import { users } from '../../db/schema.ts';
-import { AppError, forbidden, unauthenticated } from '../../lib/errors.ts';
+import { AppError, conflict, forbidden, unauthenticated } from '../../lib/errors.ts';
 import { readBody, type AppEnv } from '../../lib/http.ts';
 import type { Actor } from '../tasks/policy.ts';
 import { createSession, deleteSession, findActor, sessionDays } from './sessions.ts';
@@ -16,7 +16,7 @@ const cookieName = 'cadence_session';
 // Checked when the email is unknown, so response times don't reveal who has an account.
 const decoyHash = Bun.password.hashSync('no account has this password');
 
-const toMe = ({ id, name, email, role }: Actor): Me => ({ id, name, email, role });
+const toMe = ({ id, name, email }: Actor): Me => ({ id, name, email });
 
 const bearerToken = (c: Context) => /^Bearer (\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1];
 
@@ -61,12 +61,24 @@ export function authRoutes(db: Db, { secureCookie }: { secureCookie: boolean }) 
     return user;
   }
 
+  async function signIn(c: Context, user: Actor): Promise<Me> {
+    setCookie(c, cookieName, await createSession(db, user.id), { ...cookie, maxAge: sessionDays * 24 * 60 * 60 });
+    return toMe(user);
+  }
+
   return new Hono<AppEnv>()
-    .post('/login', async (c) => {
-      const user = await verifyPassword(await readBody(c, loginSchema));
-      setCookie(c, cookieName, await createSession(db, user.id), { ...cookie, maxAge: sessionDays * 24 * 60 * 60 });
-      return c.json(toMe(user));
+    .post('/sign-up', async (c) => {
+      const { password, ...person } = await readBody(c, signUpSchema);
+      const [user] = await db
+        .insert(users)
+        .values({ ...person, passwordHash: await Bun.password.hash(password) })
+        // The database allows one account per address, also when two requests arrive together.
+        .onConflictDoNothing()
+        .returning();
+      if (!user) throw conflict('email_taken', 'There is already an account with this email. Sign in instead.');
+      return c.json(await signIn(c, user), 201);
     })
+    .post('/login', async (c) => c.json(await signIn(c, await verifyPassword(await readBody(c, loginSchema)))))
     .post('/token', async (c) => {
       const { tokenName, ...credentials } = await readBody(c, tokenLoginSchema);
       return c.json(await createToken(db, await verifyPassword(credentials), 'full', tokenName), 201);

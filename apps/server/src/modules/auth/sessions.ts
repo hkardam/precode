@@ -16,7 +16,7 @@ export async function createSession(db: Db, userId: string): Promise<string> {
 
 export async function findActor(db: Db, token: string): Promise<Actor | undefined> {
   const [actor] = await db
-    .select({ id: users.id, name: users.name, email: users.email, role: users.role })
+    .select({ id: users.id, name: users.name, email: users.email })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())));

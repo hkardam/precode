@@ -1,7 +1,7 @@
 import type { Member, Project } from '@cadence/contracts';
 import type { types } from '@slack/bolt';
 import { z } from 'zod';
-import { canReviewRole, canWorkRole, type Actor } from '../tasks/policy.ts';
+import type { Actor } from '../tasks/policy.ts';
 
 /** Travels with a dialog, so its answer can be connected to the message it came from. */
 const changesContext = z.object({ key: z.string(), version: z.number(), responseUrl: z.string().optional() });
@@ -34,15 +34,14 @@ export function changesDialog(context: z.infer<typeof changesContext>): types.Mo
 interface NewTask {
   title: string;
   actor: Actor;
+  /** The projects this person can create tasks in. */
   projects: Project[];
-  members: Member[];
-  /** The project this channel belongs to, if any. */
-  projectId?: string;
+  /** People can only be chosen once the project is known, because only its members can be. */
+  chosen?: { projectId: string; members: Member[] };
   context: z.infer<typeof taskContext>;
 }
 
-export function newTaskDialog({ title, actor, projects, members, projectId, context }: NewTask): types.ModalView {
-  const reviewers = members.filter((member) => canReviewRole(member.role));
+export function newTaskDialog({ title, actor, projects, chosen, context }: NewTask): types.ModalView {
   return {
     type: 'modal',
     callback_id: 'new_task',
@@ -69,13 +68,9 @@ export function newTaskDialog({ title, actor, projects, members, projectId, cont
         label: plain('Description'),
         element: { type: 'plain_text_input', action_id: 'value', multiline: true, max_length: 3000 },
       },
-      select('projectId', 'Project', projects, projectId),
-      select(
-        'assigneeId',
-        'Assignee',
-        members.filter((member) => canWorkRole(member.role)),
-      ),
-      select('reviewerId', 'Reviewer', reviewers, reviewers.find((member) => member.id === actor.id)?.id),
+      // Tells us when the project changes, so the people below it can follow.
+      { ...select('projectId', 'Project', projects, chosen?.projectId), dispatch_action: true },
+      ...(chosen ? peopleOf(chosen, actor) : []),
       {
         type: 'input',
         block_id: 'dueOn',
@@ -85,6 +80,24 @@ export function newTaskDialog({ title, actor, projects, members, projectId, cont
       },
     ],
   };
+}
+
+function peopleOf({ projectId, members }: { projectId: string; members: Member[] }, actor: Actor) {
+  const reviewers = members.filter((member) => member.can.review);
+  // Slack keeps an answer while its block id stays the same. A new project must start with nobody chosen.
+  return [
+    select(
+      `assigneeId:${projectId}`,
+      'Assignee',
+      members.filter((member) => member.can.write),
+    ),
+    select(
+      `reviewerId:${projectId}`,
+      'Reviewer',
+      reviewers,
+      reviewers.find((member) => member.id === actor.id)?.id,
+    ),
+  ];
 }
 
 type Choice = { id: string; name: string };
@@ -124,8 +137,15 @@ type State = Record<
 export function readAnswers(state: State): Record<string, string | null> {
   return Object.fromEntries(
     Object.entries(state).map(([blockId, { value: input }]) => [
-      blockId,
+      fieldOf(blockId),
       input?.value ?? input?.selected_option?.value ?? input?.selected_date ?? null,
     ]),
   );
+}
+
+const fieldOf = (blockId: string) => blockId.split(':')[0]!;
+
+/** Where to show what is wrong with a field. Slack drops errors about blocks that are not in the dialog. */
+export function blockFor(state: State, field: string, fallback: string): string {
+  return Object.keys(state).find((blockId) => fieldOf(blockId) === field) ?? fallback;
 }

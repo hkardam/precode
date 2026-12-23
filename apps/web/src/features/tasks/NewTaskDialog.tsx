@@ -1,19 +1,18 @@
-import type { CreateTaskInput, Member, Project } from '@cadence/contracts';
+import type { CreateTaskInput, Project } from '@cadence/contracts';
 import { Button, Dialog, Field } from '@cadence/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { api, messageOf, queries, storeTask } from '../../lib/api.ts';
-import { isoDay, splitList } from '../../lib/format.ts';
+import { isoDay, plural, splitList } from '../../lib/format.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
 import { showToast } from '../../lib/toast.ts';
-import { canLead, useMe } from '../auth/useMe.ts';
+import { useMe } from '../auth/useMe.ts';
 
 export function NewTaskDialog({ projectId, onClose }: { projectId?: string; onClose: () => void }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const projects = useQuery(queries.projects());
-  const members = useQuery(queries.members());
   const create = useMutation({
     mutationFn: (input: CreateTaskInput) => api.createTask(input),
     onSuccess: (task) => {
@@ -46,12 +45,12 @@ export function NewTaskDialog({ projectId, onClose }: { projectId?: string; onCl
       }
     >
       <Loaded query={projects}>
-        {(allProjects) => (
-          <Loaded query={members}>
-            {(allMembers) => (
-              <NewTaskForm projects={allProjects} members={allMembers} projectId={projectId} onCreate={create.mutate} />
-            )}
-          </Loaded>
+        {(all) => (
+          <NewTaskForm
+            projects={all.filter((project) => project.can.createTasks)}
+            projectId={projectId}
+            onCreate={create.mutate}
+          />
         )}
       </Loaded>
     </Dialog>
@@ -60,22 +59,33 @@ export function NewTaskDialog({ projectId, onClose }: { projectId?: string; onCl
 
 interface NewTaskFormProps {
   projects: Project[];
-  members: Member[];
   projectId?: string;
   onCreate: (input: CreateTaskInput) => void;
 }
 
-function NewTaskForm({ projects, members, projectId: preset, onCreate }: NewTaskFormProps) {
+function NewTaskForm({ projects, projectId: preset, onCreate }: NewTaskFormProps) {
   const me = useMe();
   const [projectId, setProjectId] = useState(projects.find((p) => p.id === preset)?.id ?? projects[0]?.id ?? '');
   const [assigneeId, setAssigneeId] = useState('');
-  const [reviewerId, setReviewerId] = useState(canLead(me) ? me.id : '');
-  const repos = projects.find((project) => project.id === projectId)?.repos ?? [];
+  /** Null until someone chooses, so it can start as the person creating the task. */
+  const [chosenReviewerId, setReviewerId] = useState<string | null>(null);
+  const project = projects.find(({ id }) => id === projectId);
+  const people = useQuery({ ...queries.members(projectId), enabled: project !== undefined });
 
-  const assignees = members.filter((member) => member.role !== 'guest' && member.id !== reviewerId);
-  const reviewers = members.filter((m) => (m.role === 'admin' || m.role === 'lead') && m.id !== assigneeId);
+  if (!project) return <p>Create a project first. Every task belongs to one.</p>;
 
-  if (!projects.length) return <p>Create a project first. Every task belongs to one.</p>;
+  const members = people.data ?? [];
+  const reviewerId = chosenReviewerId ?? members.find((member) => member.id === me.id && member.can.review)?.id ?? '';
+  const assignees = members.filter((member) => member.can.write && member.id !== reviewerId);
+  const reviewers = members.filter((member) => member.can.review && member.id !== assigneeId);
+  const isAlone = people.isSuccess && members.filter((member) => member.can.write).length < 2;
+
+  function chooseProject(id: string) {
+    setProjectId(id);
+    // The people belong to the previous project.
+    setAssigneeId('');
+    setReviewerId(null);
+  }
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,10 +116,10 @@ function NewTaskForm({ projects, members, projectId: preset, onCreate }: NewTask
       </Field>
       <div className="field-row">
         <Field label="Project">
-          <select className="pc-select pc-select--md" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
+          <select className="pc-select pc-select--md" value={projectId} onChange={(e) => chooseProject(e.target.value)}>
+            {projects.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
               </option>
             ))}
           </select>
@@ -134,7 +144,7 @@ function NewTaskForm({ projects, members, projectId: preset, onCreate }: NewTask
             <option value="">Choose who writes it</option>
             {assignees.map((member) => (
               <option key={member.id} value={member.id}>
-                {member.name} · {member.openTasks} of {member.capacity} open
+                {member.name} · {plural(member.openTasks, 'open task')}
               </option>
             ))}
           </select>
@@ -155,11 +165,26 @@ function NewTaskForm({ projects, members, projectId: preset, onCreate }: NewTask
           </select>
         </Field>
       </div>
-      {repos.length > 0 && (
+      {people.isError && (
+        <p className="form-error" role="alert">
+          {messageOf(people.error)}
+        </p>
+      )}
+      {isAlone && (
+        <p className="notice" role="status">
+          A task needs two people: one writes the solution and another approves it.{' '}
+          {project.can.manage ? (
+            <Link to={`/projects/${project.id}`}>Add someone to {project.name}</Link>
+          ) : (
+            `Ask a maintainer to add someone to ${project.name}.`
+          )}
+        </p>
+      )}
+      {project.repos.length > 0 && (
         <fieldset className="field checks-field" key={projectId}>
           <legend>Repos</legend>
           <div className="checks">
-            {repos.map((repo) => (
+            {project.repos.map((repo) => (
               <label key={repo}>
                 <input type="checkbox" name="repos" value={repo} />
                 <span className="pc-mono small">{repo}</span>

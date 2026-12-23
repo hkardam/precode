@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { roleSchema, taskStatusSchema } from './enums.ts';
+import { projectRoleSchema, taskStatusSchema } from './enums.ts';
 import { sectionsSchema } from './sections.ts';
 
 const timestamp = z.iso.datetime();
@@ -8,15 +8,41 @@ export const dateSchema = z.iso.date();
 export const userRefSchema = z.object({ id: z.uuid(), name: z.string() });
 export type UserRef = z.infer<typeof userRefSchema>;
 
-export const meSchema = userRefSchema.extend({ email: z.string(), role: roleSchema });
+export const meSchema = userRefSchema.extend({ email: z.string() });
 export type Me = z.infer<typeof meSchema>;
 
 export const memberSchema = userRefSchema.extend({
-  role: roleSchema,
-  capacity: z.number(),
+  role: projectRoleSchema,
+  /** Only maintainers see addresses. */
+  email: z.string().nullable(),
   openTasks: z.number(),
+  /** Whether they can be a task's assignee, or its reviewer. */
+  can: z.object({ write: z.boolean(), review: z.boolean() }),
 });
 export type Member = z.infer<typeof memberSchema>;
+
+/** Someone who was invited and has not joined yet. */
+export const inviteSchema = z.object({
+  id: z.uuid(),
+  email: z.string(),
+  role: projectRoleSchema,
+  invitedBy: userRefSchema,
+  expiresAt: timestamp,
+});
+export type Invite = z.infer<typeof inviteSchema>;
+
+/** People the maintainer already works with join at once. Anyone else gets a link, which is only shown here. */
+export const addPersonResultSchema = z.discriminatedUnion('outcome', [
+  z.object({ outcome: z.literal('added'), name: z.string() }),
+  z.object({ outcome: z.literal('invited'), invite: inviteSchema, url: z.string() }),
+]);
+export type AddPersonResult = z.infer<typeof addPersonResultSchema>;
+
+/** What the holder of an invite link may know before signing in. */
+export const invitePreviewSchema = inviteSchema
+  .pick({ email: true, role: true, invitedBy: true })
+  .extend({ projectName: z.string() });
+export type InvitePreview = z.infer<typeof invitePreviewSchema>;
 
 export const projectSchema = z.object({
   id: z.uuid(),
@@ -25,6 +51,9 @@ export const projectSchema = z.object({
   description: z.string(),
   repos: z.array(z.string()),
   taskCounts: z.partialRecord(taskStatusSchema, z.number()),
+  /** The signed-in user's role here, and what it allows. */
+  role: projectRoleSchema,
+  can: z.object({ manage: z.boolean(), createTasks: z.boolean() }),
 });
 export type Project = z.infer<typeof projectSchema>;
 

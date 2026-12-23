@@ -1,4 +1,4 @@
-import { createClient, roleLabels } from '@cadence/contracts';
+import { createClient } from '@cadence/contracts';
 import { deleteCredentials, readCredentials, saveCredentials } from '@cadence/workspace';
 import { hostname } from 'node:os';
 import { serverAddress } from '../connect.ts';
@@ -19,8 +19,7 @@ export async function login(io: Io, { server: given }: { server?: string }): Pro
   await saveCredentials(io.env, { server, token: secret });
   if (previous) await revoke(io, previous);
 
-  const { role } = await createClient({ baseUrl: server, token: secret, fetch: io.fetch }).me();
-  io.print(`Signed in to ${server} as ${clean(owner.name)} (${roleLabels[role]}).`);
+  io.print(`Signed in to ${server} as ${clean(owner.name)} (${clean(email.trim())}).`);
   return 0;
 }
 

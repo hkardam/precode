@@ -10,7 +10,7 @@ import { authRoutes, requireActor } from './modules/auth/routes.ts';
 import { tokenRoutes } from './modules/auth/token-routes.ts';
 import { checkRoutes } from './modules/checks/routes.ts';
 import { dashboardRoutes } from './modules/dashboard/routes.ts';
-import { memberRoutes } from './modules/members/routes.ts';
+import { inviteRoutes, memberRoutes } from './modules/members/routes.ts';
 import { projectRoutes } from './modules/projects/routes.ts';
 import { noteRoutes, solutionRoutes } from './modules/solutions/routes.ts';
 import { taskRoutes } from './modules/tasks/routes.ts';
@@ -40,13 +40,14 @@ export function createApp({ db, webOrigin, logError = console.error }: AppOption
   app.route('/auth', authRoutes(db, { secureCookie: webOrigin.startsWith('https:') }));
 
   app.route('/checks', checkRoutes(db));
+  app.route('/invites', inviteRoutes(db));
 
   // Everything below needs a signed-in user or a full token.
   app.use(requireActor(db));
   app.route('/tokens', tokenRoutes(db));
   app.route('/dashboard', dashboardRoutes(db));
-  app.route('/members', memberRoutes(db));
   app.route('/projects', projectRoutes(db));
+  app.route('/projects/:projectId', memberRoutes(db, { webOrigin }));
   app.route('/tasks', taskRoutes(db));
   app.route('/tasks', solutionRoutes(db));
   app.route('/notes', noteRoutes(db));

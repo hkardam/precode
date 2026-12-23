@@ -1,4 +1,4 @@
-import type { Member, TaskDetail, UpdateTaskInput } from '@cadence/contracts';
+import type { Member, TaskDetail, UpdateTaskInput, UserRef } from '@cadence/contracts';
 import { Avatar, Button, Chip } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -27,9 +27,10 @@ export function TaskSidebar({ task }: { task: TaskDetail }) {
         editor={(save) => (
           <PersonSelect
             label="Assignee"
-            value={task.assignee.id}
-            allow={(member) => member.role !== 'guest' && member.id !== task.reviewer.id}
-            describe={(member) => `${member.name} · ${member.openTasks} of ${member.capacity} open`}
+            projectId={task.project.id}
+            value={task.assignee}
+            allow={(member) => member.can.write && member.id !== task.reviewer.id}
+            describe={(member) => `${member.name} · ${plural(member.openTasks, 'open task')}`}
             onChange={(assigneeId) => save({ assigneeId })}
           />
         )}
@@ -41,8 +42,9 @@ export function TaskSidebar({ task }: { task: TaskDetail }) {
         editor={(save) => (
           <PersonSelect
             label="Reviewer"
-            value={task.reviewer.id}
-            allow={(member) => (member.role === 'admin' || member.role === 'lead') && member.id !== task.assignee.id}
+            projectId={task.project.id}
+            value={task.reviewer}
+            allow={(member) => member.can.review && member.id !== task.assignee.id}
             describe={(member) => member.name}
             onChange={(reviewerId) => save({ reviewerId })}
           />
@@ -82,7 +84,7 @@ export function TaskSidebar({ task }: { task: TaskDetail }) {
         )}
       />
       <Section label="Project">
-        <Link to={`/tasks?project=${task.project.id}`}>{task.project.name}</Link>
+        <Link to={`/projects/${task.project.id}`}>{task.project.name}</Link>
       </Section>
       {task.repos.length > 0 && (
         <Section label="Repos">
@@ -174,25 +176,31 @@ const Person = ({ name }: { name: string }) => (
 
 interface PersonSelectProps {
   label: string;
-  value: string;
+  projectId: string;
+  value: UserRef;
   allow: (member: Member) => boolean;
   describe: (member: Member) => string;
   onChange: (id: string) => void;
 }
 
-function PersonSelect({ label, value, allow, describe, onChange }: PersonSelectProps) {
-  const members = useQuery(queries.members());
+function PersonSelect({ label, projectId, value, allow, describe, onChange }: PersonSelectProps) {
+  const members = useQuery(queries.members(projectId));
   if (!members.data) return <span className="pc-muted">{members.isError ? 'Couldn’t load people' : 'Loading…'}</span>;
   return (
     <select
       className="pc-select pc-select--md pc-select--full"
       aria-label={label}
       autoFocus
-      value={value}
+      value={value.id}
       onChange={(event) => onChange(event.target.value)}
     >
+      {!members.data.some((member) => member.id === value.id) && (
+        <option value={value.id} disabled>
+          {value.name} (left the project)
+        </option>
+      )}
       {members.data
-        .filter((member) => member.id === value || allow(member))
+        .filter((member) => member.id === value.id || allow(member))
         .map((member) => (
           <option key={member.id} value={member.id}>
             {describe(member)}

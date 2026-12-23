@@ -3,7 +3,7 @@ import { and, eq, ne, or } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
 import { tasks } from '../../db/schema.ts';
 import type { Actor } from '../tasks/policy.ts';
-import { findActivity, findTasks } from '../tasks/repository.ts';
+import { findRecentActivity, findTasks } from '../tasks/repository.ts';
 
 export async function getDashboard(db: Db, actor: Actor): Promise<Dashboard> {
   const active = await findTasks(
@@ -24,6 +24,6 @@ export async function getDashboard(db: Db, actor: Actor): Promise<Dashboard> {
     toReview: active.filter((t) => t.nextStep === 'review'),
     mine: active.filter((t) => t.assignee.id === actor.id),
     ready: active.filter((t) => t.status === 'approved'),
-    activity: await findActivity(db, { newest: 8 }),
+    activity: await findRecentActivity(db, actor, 8),
   };
 }

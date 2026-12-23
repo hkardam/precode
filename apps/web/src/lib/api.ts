@@ -44,8 +44,12 @@ export const queries = {
         }),
     }),
   dashboard: () => queryOptions({ queryKey: ['dashboard'], queryFn: api.dashboard }),
-  members: () => queryOptions({ queryKey: ['members'], queryFn: api.members }),
   projects: () => queryOptions({ queryKey: ['projects'], queryFn: api.projects }),
+  members: (projectId: string) =>
+    queryOptions({ queryKey: ['members', projectId], queryFn: () => api.members(projectId) }),
+  invites: (projectId: string) =>
+    queryOptions({ queryKey: ['invites', projectId], queryFn: () => api.invites(projectId) }),
+  invite: (secret: string) => queryOptions({ queryKey: ['invite', secret], queryFn: () => api.invite(secret) }),
   tasks: (filter: TaskFilter) =>
     queryOptions({ queryKey: ['tasks', filter], queryFn: () => api.tasks(filter), placeholderData: keepPreviousData }),
   task: (key: string) => queryOptions({ queryKey: ['task', key.toUpperCase()], queryFn: () => api.task(key) }),

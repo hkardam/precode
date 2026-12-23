@@ -1,10 +1,14 @@
-import type { Role, TaskPermissions, TaskStatus } from '@cadence/contracts';
+import type { ProjectRole, TaskPermissions, TaskStatus } from '@cadence/contracts';
 
 export interface Actor {
   id: string;
   name: string;
   email: string;
-  role: Role;
+}
+
+/** Someone acting in one project. Nobody has a role outside projects. */
+export interface ProjectActor extends Actor {
+  role: ProjectRole;
 }
 
 export interface TaskFacts {
@@ -15,26 +19,29 @@ export interface TaskFacts {
   submittedById: string | null;
 }
 
-export const canReviewRole = (role: Role) => role === 'admin' || role === 'lead';
-export const canWorkRole = (role: Role) => role !== 'guest';
+export const canManageRole = (role: ProjectRole) => role === 'maintainer';
+export const canReviewRole = (role: ProjectRole) => role === 'maintainer' || role === 'reviewer';
+export const canWorkRole = (role: ProjectRole) => role !== 'guest';
 
 /** Every rule about who may do what, in one place. The web app, bots and CLI all go through this. */
-export function permissionsFor(task: TaskFacts, actor: Actor): TaskPermissions {
-  const isMember = canWorkRole(actor.role);
-  const isAssignee = isMember && actor.id === task.assigneeId;
+export function permissionsFor(task: TaskFacts, actor: ProjectActor): TaskPermissions {
+  const isWorker = canWorkRole(actor.role);
+  const isAssignee = isWorker && actor.id === task.assigneeId;
 
   // Checking the submitter as well stops someone reassigning their own submission to approve it.
   const isAuthor = actor.id === task.assigneeId || actor.id === task.submittedById;
+  // Maintainers can review any task, so work never waits for one person who is away.
   const isReviewer =
-    canReviewRole(actor.role) && !isAuthor && (actor.id === task.reviewerId || actor.id === task.creatorId);
+    !isAuthor &&
+    canReviewRole(actor.role) &&
+    (canManageRole(actor.role) || actor.id === task.reviewerId || actor.id === task.creatorId);
 
   return {
-    updateDetails: isMember,
+    updateDetails: isWorker,
     comment: true,
     editSolution: isAssignee && ['open', 'draft', 'changes'].includes(task.status),
     withdraw: isAssignee && task.status === 'submitted',
-    addNotes:
-      (isReviewer || (actor.role === 'admin' && !isAuthor)) && ['submitted', 'changes'].includes(task.status),
+    addNotes: isReviewer && ['submitted', 'changes'].includes(task.status),
     review: isReviewer && task.status === 'submitted',
     revoke: isReviewer && task.status === 'approved',
     start: isAssignee && task.status === 'approved',

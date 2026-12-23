@@ -1,12 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
-import { projects, slackChannels } from '../../db/schema.ts';
+import { slackChannels } from '../../db/schema.ts';
 import { forbidden, invalid } from '../../lib/errors.ts';
-import { canReviewRole, type Actor } from '../tasks/policy.ts';
-
-function assertMayLink(actor: Actor) {
-  if (!canReviewRole(actor.role)) throw forbidden('Only admins and leads can choose which channel gets updates.');
-}
+import { listProjects } from '../projects/service.ts';
+import type { Actor } from '../tasks/policy.ts';
 
 /** Sends a project's updates to a channel. `announce` runs first, so a channel the bot can't post in is never saved. */
 export async function linkChannel(
@@ -16,15 +13,17 @@ export async function linkChannel(
   projectName: string,
   announce: (project: { name: string }) => Promise<void>,
 ): Promise<void> {
-  assertMayLink(actor);
-  const all = await db.select({ id: projects.id, name: projects.name }).from(projects);
-  const project = all.find(({ name }) => name.toLowerCase() === projectName.toLowerCase());
-  if (!project) {
-    const names = all.map(({ name }) => name).sort();
+  const all = await listProjects(db, actor);
+  const named = all.filter(({ name }) => name.toLowerCase() === projectName.toLowerCase());
+  if (!named.length) {
     throw invalid(
-      `${projectName ? `There is no project called “${projectName}”.` : 'Name the project to link.'} Projects: ${names.join(', ') || 'none yet'}.`,
+      `${projectName ? `You have no project called “${projectName}”.` : 'Name the project to link.'} Your projects: ${all.map(({ name }) => name).join(', ') || 'none yet'}.`,
     );
   }
+  const [project, another] = named.filter(({ can }) => can.manage);
+  if (!project) throw forbidden(`Only maintainers of ${named[0]!.name} can choose which channel gets its updates.`);
+  // Names are only unique per person, and guessing could post one client's work in another client's channel.
+  if (another) throw invalid(`You maintain several projects called “${project.name}”, so I can’t tell which one to link.`);
   await announce(project);
   await db
     .insert(slackChannels)
@@ -32,15 +31,23 @@ export async function linkChannel(
     .onConflictDoUpdate({ target: slackChannels.projectId, set: { channelId } });
 }
 
-/** Returns the names of the projects that no longer post here. */
+/** Returns the names of the projects that no longer post here. Projects the actor doesn't maintain stay linked. */
 export async function unlinkChannel(db: Db, actor: Actor, channelId: string): Promise<string[]> {
-  assertMayLink(actor);
-  const removed = await db
-    .delete(slackChannels)
-    .where(eq(slackChannels.channelId, channelId))
-    .returning({ projectId: slackChannels.projectId });
-  const all = await db.select({ id: projects.id, name: projects.name }).from(projects);
-  return all.filter(({ id }) => removed.some(({ projectId }) => projectId === id)).map(({ name }) => name);
+  const linked = await projectsIn(db, channelId);
+  const mine = (await listProjects(db, actor)).filter(({ id }) => linked.includes(id));
+  const removable = mine.filter(({ can }) => can.manage);
+  if (mine.length && !removable.length) throw forbidden('Only a project’s maintainers can stop its updates.');
+  if (!removable.length) return [];
+  await db.delete(slackChannels).where(
+    and(
+      eq(slackChannels.channelId, channelId),
+      inArray(
+        slackChannels.projectId,
+        removable.map(({ id }) => id),
+      ),
+    ),
+  );
+  return removable.map(({ name }) => name);
 }
 
 export async function channelOf(db: Db, projectId: string): Promise<string | undefined> {
@@ -48,8 +55,8 @@ export async function channelOf(db: Db, projectId: string): Promise<string | und
   return found?.channelId;
 }
 
-/** The project to suggest in a channel. None when several share it. */
-export async function projectIn(db: Db, channelId: string): Promise<string | undefined> {
+/** The ids of every project that posts in a channel. */
+export async function projectsIn(db: Db, channelId: string): Promise<string[]> {
   const found = await db.select().from(slackChannels).where(eq(slackChannels.channelId, channelId));
-  return found.length === 1 ? found[0]?.projectId : undefined;
+  return found.map(({ projectId }) => projectId);
 }

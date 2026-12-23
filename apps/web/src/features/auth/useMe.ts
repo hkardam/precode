@@ -8,6 +8,3 @@ export function useMe(): Me {
   if (!data) throw new Error('useMe was used outside the signed-in app');
   return data;
 }
-
-export const canLead = (me: Me) => me.role === 'admin' || me.role === 'lead';
-export const canWork = (me: Me) => me.role !== 'guest';

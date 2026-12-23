@@ -2,8 +2,8 @@ import type { NewToken, Token, TokenScope } from '@cadence/contracts';
 import { and, desc, eq, gt, isNull, lt, or } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
 import { apiTokens, users } from '../../db/schema.ts';
-import { forbidden, notFound } from '../../lib/errors.ts';
-import { canReviewRole, type Actor } from '../tasks/policy.ts';
+import { notFound } from '../../lib/errors.ts';
+import type { Actor } from '../tasks/policy.ts';
 import { hashToken, newSecret } from './secrets.ts';
 
 const day = 24 * 60 * 60 * 1000;
@@ -39,18 +39,13 @@ export async function createToken(
   return { ...toToken(row, owner), secret };
 }
 
-export function createCheckToken(db: Db, actor: Actor, name: string): Promise<NewToken> {
-  if (!canReviewRole(actor.role)) throw forbidden('Only admins and leads can create tokens for GitLab CI.');
-  return createToken(db, actor, 'check', name);
-}
-
 export async function findTokenActor(db: Db, secret: string): Promise<{ actor: Actor; scope: TokenScope } | undefined> {
   const now = new Date();
   const [found] = await db
     .select({
       id: apiTokens.id,
       scope: apiTokens.scope,
-      actor: { id: users.id, name: users.name, email: users.email, role: users.role },
+      actor: { id: users.id, name: users.name, email: users.email },
     })
     .from(apiTokens)
     .innerJoin(users, eq(users.id, apiTokens.userId))
@@ -66,16 +61,12 @@ export async function findTokenActor(db: Db, secret: string): Promise<{ actor: A
   return { actor: found.actor, scope: found.scope };
 }
 
-/** People manage their own tokens. Admins and leads also manage every CI token, in case its owner is away. */
-const manageable = (actor: Actor) =>
-  or(eq(apiTokens.userId, actor.id), canReviewRole(actor.role) ? eq(apiTokens.scope, 'check') : undefined);
-
 export async function listTokens(db: Db, actor: Actor): Promise<Token[]> {
   const rows = await db
     .select({ token: apiTokens, owner: { id: users.id, name: users.name } })
     .from(apiTokens)
     .innerJoin(users, eq(users.id, apiTokens.userId))
-    .where(and(manageable(actor), gt(apiTokens.expiresAt, new Date())))
+    .where(and(eq(apiTokens.userId, actor.id), gt(apiTokens.expiresAt, new Date())))
     .orderBy(desc(apiTokens.createdAt));
   return rows.map(({ token, owner }) => toToken(token, owner));
 }
@@ -83,7 +74,7 @@ export async function listTokens(db: Db, actor: Actor): Promise<Token[]> {
 export async function revokeToken(db: Db, actor: Actor, id: string): Promise<void> {
   const revoked = await db
     .delete(apiTokens)
-    .where(and(eq(apiTokens.id, id), manageable(actor)))
+    .where(and(eq(apiTokens.id, id), eq(apiTokens.userId, actor.id)))
     .returning({ id: apiTokens.id });
   if (!revoked.length) throw notFound('Token');
 }

@@ -117,6 +117,18 @@ export function startFakeSlack() {
         response_url: replyUrl(),
         actions: [{ type: 'button', block_id: 'b', action_id: actionId, value, action_ts: '1' }],
       }),
+    choose: (user: string, view: Json, blockId: string, value: string) =>
+      send('interactive', {
+        type: 'block_actions',
+        user: { id: user, team_id: 'T1' },
+        team,
+        trigger_id: 'TR1',
+        container: { type: 'view', view_id: 'V1' },
+        view: { ...view, id: 'V1', hash: 'H1', state: { values: {} } },
+        actions: [
+          { type: 'static_select', block_id: blockId, action_id: 'value', selected_option: { value }, action_ts: '1' },
+        ],
+      }),
     submit: (user: string, view: Json, answers: Record<string, string | null>) =>
       send('interactive', {
         type: 'view_submission',

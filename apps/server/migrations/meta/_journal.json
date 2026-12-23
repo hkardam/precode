@@ -22,6 +22,20 @@
       "when": 1798021875869,
       "tag": "0002_slack",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798024256940,
+      "tag": "0003_project_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798024257267,
+      "tag": "0004_drop_global_roles",
+      "breakpoints": true
     }
   ]
 }

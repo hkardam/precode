@@ -8,10 +8,11 @@ import { listMembers } from '../members/service.ts';
 import type { Messenger } from '../notices/delivery.ts';
 import { listProjects } from '../projects/service.ts';
 import { approveSolution, requestChanges } from '../solutions/service.ts';
+import type { Actor } from '../tasks/policy.ts';
 import { getTask, numberFrom } from '../tasks/repository.ts';
 import { createTask } from '../tasks/service.ts';
-import { channelOf, linkChannel, projectIn, unlinkChannel } from './channels.ts';
-import { changesDialog, newTaskDialog, readAnswers, readChangesContext, readTaskContext } from './dialogs.ts';
+import { channelOf, linkChannel, projectsIn, unlinkChannel } from './channels.ts';
+import { blockFor, changesDialog, newTaskDialog, readAnswers, readChangesContext, readTaskContext } from './dialogs.ts';
 import { createMessages, escape, plainMessage, type Message } from './messages.ts';
 import { createPeople, slackErrorCode } from './people.ts';
 
@@ -80,6 +81,13 @@ export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logErro
     if (message) await respond({ ...message, response_type: 'ephemeral', replace_original: false });
   }
 
+  const projectsToWorkIn = async (actor: Actor) =>
+    (await listProjects(db, actor)).filter(({ can }) => can.createTasks);
+  const choose = async (actor: Actor, projectId: string) => ({
+    projectId,
+    members: await listMembers(db, actor, projectId),
+  });
+
   const readTask = async (slackUserId: string, key: string) =>
     getTask(db, await people.actor(slackUserId), numberFrom(key));
 
@@ -107,18 +115,21 @@ export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logErro
         case 'approve':
           return messages.reviewCard(await readTask(command.user_id, rest.trim()));
         case 'new': {
-          const [actor, projects, members, projectId] = await Promise.all([
-            people.actor(command.user_id),
-            listProjects(db),
-            listMembers(db),
-            projectIn(db, command.channel_id),
+          const actor = await people.actor(command.user_id);
+          const [projects, linked] = await Promise.all([
+            projectsToWorkIn(actor),
+            projectsIn(db, command.channel_id),
           ]);
-          if (!projects.length) return plainMessage('Create a project in Cadence first.');
+          if (!projects.length) return plainMessage('You have no project to create tasks in. Start one in Cadence first.');
+          // Suggests the channel's project, or the only one there is. Otherwise the person has to choose.
+          const inChannel = projects.filter(({ id }) => linked.includes(id));
+          const [project, another] = inChannel.length ? inChannel : projects;
+          const chosen = project && !another ? await choose(actor, project.id) : undefined;
           const title = rest.trim().replace(/^["“](.*)["”]$/s, '$1');
           const context = { responseUrl: command.response_url };
           await client.views.open({
             trigger_id: command.trigger_id,
-            view: newTaskDialog({ title, actor, projects, members, projectId, context }),
+            view: newTaskDialog({ title, actor, projects, chosen, context }),
           });
           return null;
         }
@@ -213,6 +224,23 @@ export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logErro
     await followUp(responseUrl, { ...message, replace_original: true });
   });
 
+  // Another project was chosen in the new task dialog. What was typed so far stays.
+  app.action({ type: 'block_actions', block_id: 'projectId' }, async ({ ack, action, body, client }) => {
+    await ack();
+    const { view } = body;
+    if (!view) return;
+    const { selected_option: option } = z.object({ selected_option: z.object({ value: z.string() }) }).parse(action);
+    const actor = await people.actor(body.user.id);
+    const [projects, chosen] = await Promise.all([projectsToWorkIn(actor), choose(actor, option.value)]);
+    const context = readTaskContext(view.private_metadata);
+    await client.views
+      // The hash makes Slack refuse this when a later choice got there first.
+      .update({ view_id: view.id, hash: view.hash, view: newTaskDialog({ title: '', actor, projects, chosen, context }) })
+      .catch((error: unknown) => {
+        if (!['hash_conflict', 'not_found'].includes(slackErrorCode(error) ?? '')) throw error;
+      });
+  });
+
   app.view('new_task', async ({ ack, body, view }) => {
     let message: Message;
     try {
@@ -222,7 +250,9 @@ export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logErro
       message = messages.outcome(task, `Created, and assigned to ${escape(task.assignee.name)}.`);
     } catch (error) {
       const field = error instanceof ZodError ? String(error.issues[0]?.path[0] ?? 'title') : 'reviewerId';
-      await ack({ response_action: 'errors', errors: { [field]: explain(error) } });
+      const block = blockFor(view.state.values, field, 'projectId');
+      const problem = block === 'projectId' && field !== 'projectId' ? 'Choose an assignee and a reviewer.' : explain(error);
+      await ack({ response_action: 'errors', errors: { [block]: problem } });
       return;
     }
     await ack();

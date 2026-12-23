@@ -1,12 +1,11 @@
-import { roleLabels } from '@cadence/contracts';
 import { Avatar, Button, Icon, type IconName } from '@cadence/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { useMe } from '../features/auth/useMe.ts';
-import { api, messageOf, queries } from '../lib/api.ts';
+import { useSignOut } from '../features/auth/useSignOut.ts';
+import { queries } from '../lib/api.ts';
 import { Loaded } from '../lib/LoadState.tsx';
-import { showToast } from '../lib/toast.ts';
 
 export function AppShell() {
   const location = useLocation();
@@ -57,9 +56,11 @@ function Navigation() {
       <div className="pc-nav__user">
         <div className="pc-row-flex pc-nav__me">
           <Avatar name={me.name} />
-          <div>
+          <div className="pc-nav__who">
             <div className="body-strong">{me.name}</div>
-            <div className="hint">{roleLabels[me.role]}</div>
+            <div className="hint" title={me.email}>
+              {me.email}
+            </div>
           </div>
         </div>
         <div className="pc-row-flex">
@@ -100,16 +101,7 @@ function ThemeButton() {
 }
 
 function SignOutButton() {
-  const client = useQueryClient();
-  const signOut = useMutation({
-    mutationFn: api.logout,
-    onSuccess: () => {
-      client.setQueryData(queries.me().queryKey, null);
-      // Forget everything this person could see, so the next one never gets a glimpse of it.
-      client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' });
-    },
-    onError: (error) => showToast(messageOf(error), 'error'),
-  });
+  const signOut = useSignOut();
   return (
     <Button variant="ghost" size="sm" icon="logout" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
       Sign out

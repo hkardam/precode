@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { createSection, type Section } from '@cadence/contracts';
-import { outbox, slackChannels, tasks } from '../src/db/schema.ts';
+import { ne } from 'drizzle-orm';
+import { outbox, projectMembers, projects, slackChannels, tasks } from '../src/db/schema.ts';
 import { deliverNext } from '../src/modules/notices/delivery.ts';
 import { createSlack } from '../src/modules/slack/index.ts';
 import { startFakeSlack } from './fake-slack.ts';
@@ -15,8 +16,8 @@ let aarav: Awaited<ReturnType<typeof member>>;
 const errors: unknown[] = [];
 const webOrigin = 'https://cadence.example';
 
-async function member(name: string, role: 'lead' | 'developer') {
-  const user = await t.addUser(name, role);
+async function member(name: string) {
+  const user = await t.addUser(name);
   slack.users.set(`U${name}`, { email: user.email });
   return { ...user, slackId: `U${name}` };
 }
@@ -24,9 +25,9 @@ async function member(name: string, role: 'lead' | 'developer') {
 beforeAll(async () => {
   t = await startTestApp('slack');
   slack = startFakeSlack();
-  neha = await member('Neha', 'lead');
-  aarav = await member('Aarav', 'developer');
-  project = await t.addProject();
+  neha = await member('Neha');
+  aarav = await member('Aarav');
+  project = await t.addProject({ maintainer: neha, developer: aarav });
   bot = createSlack({
     db: t.db,
     webOrigin,
@@ -174,25 +175,66 @@ describe('commands', () => {
     await t.db.insert(slackChannels).values({ projectId: project.id, channelId: 'CNEW' });
     await slack.command('UNeha', 'new "Refund tracker"', 'CNEW');
     const { view } = await slack.next('views.open');
+    const [assignee, reviewer] = [`assigneeId:${project.id}`, `reviewerId:${project.id}`];
     const input = (id: string) => view.blocks.find((b: any) => b.block_id === id).element;
     expect(input('title').initial_value).toBe('Refund tracker');
     expect(input('projectId').initial_option.value).toBe(project.id);
-    expect(input('reviewerId').options.map((o: any) => o.text.text)).toEqual(['Neha']);
+    expect(input(reviewer).options.map((o: any) => o.text.text)).toEqual(['Neha']);
 
     const answers = { title: 'Refund tracker', description: null, projectId: project.id, dueOn: null };
-    const same = await slack.submit('UNeha', view, { ...answers, assigneeId: neha.id, reviewerId: neha.id });
-    expect(same?.errors.reviewerId).toContain('someone other than the assignee');
-    await slack.submit('UNeha', view, { ...answers, assigneeId: aarav.id, reviewerId: neha.id });
+    const same = await slack.submit('UNeha', view, { ...answers, [assignee]: neha.id, [reviewer]: neha.id });
+    expect(same?.errors[reviewer]).toContain('someone other than the assignee');
+    await slack.submit('UNeha', view, { ...answers, [assignee]: aarav.id, [reviewer]: neha.id });
     expect((await slack.next('reply')).text).toBe('Created, and assigned to Aarav.');
     expect((await aarav.api.tasks({ search: 'Refund tracker' }))[0]?.creator.name).toBe('Neha');
     await t.db.delete(slackChannels);
   });
 
+  test('offer only the people of the chosen project', async () => {
+    const lina = await member('Lina');
+    const other = await t.addProject({ maintainer: neha, reviewer: lina }, { name: 'Checkout SDK' });
+    await t.addProject({ maintainer: lina }, { name: 'Not Neha’s' });
+    await slack.command('UNeha', 'new Refunds');
+    const { view } = await slack.next('views.open');
+    const blockIds = (shown: any) => shown.blocks.map((b: any) => b.block_id);
+    const options = (shown: any, id: string) =>
+      shown.blocks.find((b: any) => b.block_id === id).element.options.map((o: any) => o.text.text);
+    // Two projects, and this channel belongs to neither, so the person has to choose first.
+    expect(blockIds(view)).toEqual(['title', 'description', 'projectId', 'dueOn']);
+    expect(options(view, 'projectId')).toEqual(['Checkout SDK', 'Delivery Tracker']);
+    const early = { title: 'Refunds', description: null, projectId: other.id, dueOn: null };
+    expect((await slack.submit('UNeha', view, early))?.errors.projectId).toContain('Choose an assignee');
+
+    await slack.choose('UNeha', view, 'projectId', other.id);
+    const { view: next, hash } = await slack.next('views.update');
+    expect(hash).toBe('H1');
+    expect(options(next, `assigneeId:${other.id}`)).toEqual(['Lina', 'Neha']);
+    expect(next.blocks[0].element.initial_value).toBeUndefined();
+
+    // Someone else's project can't be chosen, even by sending its id.
+    const outsider = { ...early, [`assigneeId:${other.id}`]: aarav.id, [`reviewerId:${other.id}`]: neha.id };
+    expect((await slack.submit('UNeha', next, outsider))?.errors).toBeDefined();
+    await t.db.delete(projects).where(ne(projects.id, project.id));
+  });
+
+  test('people outside a project can’t see its tasks or link it', async () => {
+    const mira = await member('Mira');
+    const task = await submitted('Private');
+    await slack.command(mira.slackId, `review ${task.key}`);
+    expect((await slack.next('reply')).text).toBe('Task not found.');
+    await slack.press(mira.slackId, 'approve', JSON.stringify({ key: task.key, version: task.version }));
+    expect((await slack.next('reply')).text).toBe('Task not found.');
+    await slack.command(mira.slackId, 'link delivery tracker');
+    expect((await slack.next('reply')).text).toContain('You have no project called');
+    await slack.command(mira.slackId, 'ready');
+    expect((await slack.next('reply')).text).toContain('No approved solutions');
+  });
+
   test('link a project to a channel, once the bot can post there', async () => {
     await slack.command('UAarav', 'link delivery tracker');
-    expect((await slack.next('reply')).text).toContain('Only admins and leads');
+    expect((await slack.next('reply')).text).toContain('Only maintainers of Delivery Tracker');
     await slack.command('UNeha', 'link nope');
-    expect((await slack.next('reply')).text).toContain('Projects: Delivery Tracker');
+    expect((await slack.next('reply')).text).toContain('Your projects: Delivery Tracker');
     slack.failures.set('chat.postMessage', () => 'not_in_channel');
     await slack.command('UNeha', 'link delivery tracker');
     expect((await slack.next('reply')).text).toContain('/invite @Cadence');
@@ -204,6 +246,8 @@ describe('commands', () => {
     expect((await slack.next('chat.postMessage')).text).toContain('Delivery Tracker');
     await Bun.sleep(50);
     expect(await t.db.select().from(slackChannels)).toMatchObject([{ projectId: project.id, channelId: 'C1' }]);
+    await slack.command('UAarav', 'unlink');
+    expect((await slack.next('reply')).text).toContain('Only a project’s maintainers');
     await slack.command('UNeha', 'unlink');
     expect((await slack.next('reply')).text).toContain('Updates for Delivery Tracker');
   });
@@ -260,6 +304,18 @@ describe('delivery', () => {
     await deliver();
     expect((await slack.next('chat.postMessage')).channel).toBe('UNeha');
     expect(slack.calls.filter((c) => c.method === 'chat.postMessage')).toEqual([]);
+  });
+
+  test('tells nobody who has left the project, or who never belonged to it', async () => {
+    await member('Outsider');
+    const task = await submitted();
+    await t.db.delete(outbox);
+    await neha.api.addComment(task.key, { text: '@outsider @aarav please look' });
+    await neha.api.removeMember(project.id, aarav.id);
+    await deliver();
+    expect(slack.calls.filter((c) => c.method === 'chat.postMessage')).toEqual([]);
+    expect(await t.db.select().from(outbox)).toEqual([]);
+    await t.db.insert(projectMembers).values({ projectId: project.id, userId: aarav.id, role: 'developer' });
   });
 
   test('a change that is rolled back queues nothing', async () => {

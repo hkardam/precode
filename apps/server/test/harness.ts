@@ -1,9 +1,9 @@
-import { createClient, type Role } from '@cadence/contracts';
+import { createClient, type ProjectRole } from '@cadence/contracts';
 import postgres from 'postgres';
 import { createApp } from '../src/app.ts';
 import { connect } from '../src/db/client.ts';
 import { applyMigrations } from '../src/db/migrations.ts';
-import { projects, users } from '../src/db/schema.ts';
+import { projectMembers, projects, users } from '../src/db/schema.ts';
 
 const serverUrl = process.env.TEST_DATABASE_SERVER ?? 'postgres://cadence:cadence@127.0.0.1:5440';
 export const webOrigin = 'http://localhost:5173';
@@ -23,9 +23,9 @@ export async function startTestApp(name: string) {
   const app = createApp({ db, webOrigin, logError: (error) => errors.push(error) });
   const passwordHash = await Bun.password.hash(password, { algorithm: 'argon2id', memoryCost: 1024, timeCost: 1 });
 
-  async function addUser(name: string, role: Role) {
+  async function addUser(name: string) {
     const email = `${name.toLowerCase()}@cadence.test`;
-    const [user] = await db.insert(users).values({ name, email, role, passwordHash }).returning();
+    const [user] = await db.insert(users).values({ name, email, passwordHash }).returning();
     if (!user) throw new Error('User was not created');
 
     let cookie = '';
@@ -45,9 +45,17 @@ export async function startTestApp(name: string) {
     return { id: user.id, name, email, api, cookie: () => cookie };
   }
 
-  async function addProject(name = 'Delivery Tracker', repos = ['delivery-web', 'delivery-api']) {
+  /** People are given as their role and whoever has it. */
+  async function addProject(
+    people: Partial<Record<ProjectRole, { id: string } | { id: string }[]>>,
+    { name = 'Delivery Tracker', repos = ['delivery-web', 'delivery-api'] } = {},
+  ) {
     const [project] = await db.insert(projects).values({ name, repos }).returning();
     if (!project) throw new Error('Project was not created');
+    const members = (Object.entries(people) as [ProjectRole, { id: string } | { id: string }[]][]).flatMap(
+      ([role, who]) => [who].flat().map(({ id }) => ({ projectId: project.id, userId: id, role })),
+    );
+    await db.insert(projectMembers).values(members);
     return project;
   }
 

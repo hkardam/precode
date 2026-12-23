@@ -1,10 +1,10 @@
 import { statusLabels, type TaskPermissions } from '@cadence/contracts';
 import { conflict, forbidden } from '../../lib/errors.ts';
-import { permissionsFor, type Actor } from './policy.ts';
+import { permissionsFor, type ProjectActor } from './policy.ts';
 import { allStatuses, type TaskRow } from './repository.ts';
 
 /** Tells "you may not do this" apart from "you could have, but the task has moved on". */
-export function assertCan(task: TaskRow, actor: Actor, permission: keyof TaskPermissions, action: string): void {
+export function assertCan(task: TaskRow, actor: ProjectActor, permission: keyof TaskPermissions, action: string): void {
   if (permissionsFor(task, actor)[permission]) return;
   const allowedInAnotherStatus = allStatuses.some(
     (status) => permissionsFor({ ...task, status }, actor)[permission],

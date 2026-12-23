@@ -7,18 +7,28 @@ Plan before code. Someone opens a task, the assignee writes a solution, and a re
 You need [Bun](https://bun.sh) 1.3 or newer and Docker.
 
 ```sh
-bun run setup   # install packages, start Postgres, create tables, add sample data
+bun run setup   # install packages, start Postgres, create tables
 bun run dev     # web app on http://localhost:5173, API on http://localhost:4100
 ```
 
-Sample accounts all use the password `cadence`:
+Then create an account at http://localhost:5173/sign-up and start a project.
 
-| Email | Role | Can |
-|---|---|---|
-| `aarav@cadence.test` | Developer | Write and submit solutions |
-| `neha@cadence.test` | Lead | Review, approve and add projects |
-| `jia@cadence.test` | Admin | The same as a lead, plus leave review notes on any task |
-| `sam@cadence.test` | Guest | Read and comment |
+## Accounts, projects and roles
+
+Anyone who can open the app can sign up, with one account per email address. An account has no role of its own. Roles belong to a project, so the same person can maintain one and be a guest in another. Nobody sees a project, or anything in it, without being added to it.
+
+| Role | Can |
+|---|---|
+| Maintainer | Add and remove people, change roles, and review any task. Whoever creates a project starts as its maintainer, and can share the role |
+| Reviewer | Review the tasks they were chosen for or created, and do everything a developer can |
+| Developer | Create tasks, and write and submit solutions |
+| Guest | Read and comment |
+
+- Nobody can approve their own solution, whatever their role. So a task needs two people: one who writes, and a maintainer or reviewer who approves.
+- To add someone, open the project and choose **Add person**. If you already share a project, they join at once. Otherwise you get a link to send them, which works once, for that address only, for 14 days.
+- A project always keeps at least one maintainer.
+
+Email addresses are not verified yet, and there is no password reset, because Cadence can't send email. Add both before opening it to the internet.
 
 ## Layout
 
@@ -69,7 +79,7 @@ It does not compare the code with the solution yet, and sends no code to the ser
 
 1. Host the server where your runners can reach it, over https.
 2. Build the image and push it to a registry: `docker build -f infra/cli.Dockerfile -t <registry>/cadence-cli .`
-3. As a lead or admin, run `cadence tokens create <name>`. The token can only run checks.
+3. Run `cadence tokens create <name>`. The token can only run checks, and only for projects you belong to. It stops working for a project if you leave it.
 4. Add the job in `infra/gitlab/cadence-check.yml` to the repo. The variables it needs are listed at the top.
 
 ## Slack
@@ -80,11 +90,11 @@ The server connects out to Slack, so this also works from your own computer, wit
 2. Install the app to your workspace. Under **OAuth & Permissions**, copy the bot token (`xoxb-…`).
 3. Under **Basic Information**, create an app-level token with the `connections:write` scope (`xapp-…`).
 4. Put both in `apps/server/.env` as `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN`, and restart. The server prints `Connected to Slack`.
-5. People are matched by email. Add anyone who is missing: `bun run user:add you@company.com "Your Name" lead`
+5. People are matched by email, so everyone signs up in Cadence with the address they use in Slack.
 
-In Slack, `/cadence` lists the commands. To post a project's approvals in a channel, type `/invite @Cadence` there, then `/cadence link <project>`.
+In Slack, `/cadence` lists the commands. To post a project's approvals in a channel, one of its maintainers types `/invite @Cadence` there, then `/cadence link <project>`. Everyone in that channel will see them, also people outside the project.
 
-People get a direct message when they are assigned a task, asked for a review, mentioned, or when their solution is approved or needs changes. A reviewer can approve from the message, unless the solution is too long to show there in full.
+People get a direct message when they are assigned a task, asked for a review, mentioned, or when their solution is approved or needs changes. Reviewers can approve from the message, unless the solution is too long to show there in full.
 
 ## Commands
 
@@ -96,14 +106,14 @@ People get a direct message when they are assigned a task, asked for a review, m
 | `bun run build:cli` | Build the `cadence` command into `apps/cli/dist` |
 | `bun run db:generate` | Create a migration after changing `apps/server/src/db/schema.ts` |
 | `bun run db:migrate` | Apply migrations |
-| `bun run user:add <email> "<name>" <role>` | Add a person, and print their password once |
-| `bun run db:reset` | **Deletes all local data**, then adds the sample data again |
+| `bun run db:reset --yes` | **Deletes all local data**, including accounts. Refuses anything but a local database |
 | `bun run db:down` | Stop Postgres and keep its data |
 
 Local development needs no configuration. To change a port or the database, copy `apps/server/.env.example` to `apps/server/.env`.
 
 ## Not built yet
 
-1. Comparing the code in a merge request with the approved solution, as part of `cadence check`
-2. Google Chat, Google Meet and GitLab integrations, inside `apps/server`, and a morning digest for Slack
-3. `apps/desktop`, in Electron
+1. Email: verifying addresses, resetting passwords and sending invitations
+2. Comparing the code in a merge request with the approved solution, as part of `cadence check`
+3. Google Chat, Google Meet and GitLab integrations, inside `apps/server`, and a morning digest for Slack
+4. `apps/desktop`, in Electron

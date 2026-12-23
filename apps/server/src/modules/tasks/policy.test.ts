@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { taskStatusSchema, type Role, type TaskPermissions, type TaskStatus } from '@cadence/contracts';
+import { taskStatusSchema, type ProjectRole, type TaskPermissions, type TaskStatus } from '@cadence/contracts';
 import { branchName } from './branch.ts';
 import { permissionsFor, type TaskFacts } from './policy.ts';
 
-const person = (id: string, role: Role) => ({ id, name: id, email: `${id}@cadence.test`, role });
+const person = (id: string, role: ProjectRole) => ({ id, name: id, email: `${id}@cadence.test`, role });
 const task = (status: TaskStatus, changes: Partial<TaskFacts> = {}): TaskFacts => ({
   status,
   creatorId: 'creator',
@@ -12,27 +12,28 @@ const task = (status: TaskStatus, changes: Partial<TaskFacts> = {}): TaskFacts =
   submittedById: status === 'open' || status === 'draft' ? null : 'author',
   ...changes,
 });
-const statusesWhere = (permission: keyof TaskPermissions, id: string, role: Role) =>
+const statusesWhere = (permission: keyof TaskPermissions, id: string, role: ProjectRole) =>
   taskStatusSchema.options.filter((status) => permissionsFor(task(status), person(id, role))[permission]);
 
 describe('permissions', () => {
   test('the assignee writes until they submit, and again when changes are requested', () => {
     expect(statusesWhere('editSolution', 'author', 'developer')).toEqual(['open', 'draft', 'changes']);
-    expect(statusesWhere('editSolution', 'reviewer', 'lead')).toEqual([]);
+    expect(statusesWhere('editSolution', 'reviewer', 'reviewer')).toEqual([]);
   });
 
-  test('only the reviewer or a lead who created the task can review, and only once it is submitted', () => {
-    expect(statusesWhere('review', 'reviewer', 'lead')).toEqual(['submitted']);
-    expect(statusesWhere('review', 'creator', 'admin')).toEqual(['submitted']);
+  test('reviewers review the tasks meant for them, maintainers any task, and only once submitted', () => {
+    expect(statusesWhere('review', 'reviewer', 'reviewer')).toEqual(['submitted']);
+    expect(statusesWhere('review', 'creator', 'reviewer')).toEqual(['submitted']);
+    expect(statusesWhere('review', 'someone', 'reviewer')).toEqual([]);
+    expect(statusesWhere('review', 'someone', 'maintainer')).toEqual(['submitted']);
     expect(statusesWhere('review', 'creator', 'developer')).toEqual([]);
-    expect(statusesWhere('review', 'someone', 'admin')).toEqual([]);
   });
 
-  test('nobody can approve their own work, even as an admin or after reassigning it', () => {
+  test('nobody can approve their own work, even as a maintainer or after reassigning it', () => {
     const own = task('submitted', { reviewerId: 'author' });
-    expect(permissionsFor(own, person('author', 'admin')).review).toBe(false);
+    expect(permissionsFor(own, person('author', 'maintainer')).review).toBe(false);
     const reassigned = task('submitted', { assigneeId: 'other', reviewerId: 'author' });
-    expect(permissionsFor(reassigned, person('author', 'admin')).review).toBe(false);
+    expect(permissionsFor(reassigned, person('author', 'maintainer')).review).toBe(false);
   });
 
   test('guests can only comment', () => {

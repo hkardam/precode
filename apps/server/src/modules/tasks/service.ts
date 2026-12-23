@@ -10,12 +10,13 @@ import {
 import { and, eq, ilike, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
-import { comments, projects, tasks } from '../../db/schema.ts';
+import { comments, tasks } from '../../db/schema.ts';
 import { forbidden, invalid } from '../../lib/errors.ts';
 import { queueComment } from '../notices/outbox.ts';
+import { findMember, projectOf } from '../projects/access.ts';
 import { assertCan } from './guards.ts';
 import { canReviewRole, canWorkRole, type Actor } from './policy.ts';
-import { findTasks, findUser, getTask, lockTask, numberFrom, record } from './repository.ts';
+import { findTasks, getTask, lockTask, numberFrom, record } from './repository.ts';
 
 export function listTasks(db: Db, actor: Actor, filter: z.output<typeof taskFilterSchema>): Promise<TaskSummary[]> {
   const person = { everyone: undefined, assigned: tasks.assigneeId, created: tasks.creatorId, reviewing: tasks.reviewerId }[
@@ -39,21 +40,31 @@ export function listTasks(db: Db, actor: Actor, filter: z.output<typeof taskFilt
   );
 }
 
-async function checkPeople(tx: Db, assigneeId: string, reviewerId: string) {
+function checkPair({ assigneeId, reviewerId }: { assigneeId: string; reviewerId: string }) {
   if (assigneeId === reviewerId) throw invalid('The reviewer must be someone other than the assignee.');
-  const assignee = await findUser(tx, assigneeId);
-  const reviewer = await findUser(tx, reviewerId);
-  if (!assignee || !canWorkRole(assignee.role)) throw invalid('Choose an assignee who is not a guest.');
-  if (!reviewer || !canReviewRole(reviewer.role)) throw invalid('The reviewer must be an admin or a lead.');
-  return { assignee, reviewer };
+}
+
+async function checkAssignee(tx: Db, projectId: string, id: string) {
+  const member = await findMember(tx, projectId, id);
+  if (!member) throw invalid('Choose an assignee who belongs to this project.');
+  if (!canWorkRole(member.role)) throw invalid('Guests can’t be assigned tasks. Choose someone else.');
+  return member;
+}
+
+async function checkReviewer(tx: Db, projectId: string, id: string) {
+  const member = await findMember(tx, projectId, id);
+  if (!member) throw invalid('Choose a reviewer who belongs to this project.');
+  if (!canReviewRole(member.role)) throw invalid('The reviewer must be a maintainer or a reviewer of this project.');
+  return member;
 }
 
 export function createTask(db: Db, actor: Actor, input: z.output<typeof createTaskSchema>): Promise<TaskDetail> {
-  if (!canWorkRole(actor.role)) throw forbidden('Guests can comment on tasks but not create them.');
   return db.transaction(async (tx) => {
-    const { assignee } = await checkPeople(tx, input.assigneeId, input.reviewerId);
-    const [project] = await tx.select().from(projects).where(eq(projects.id, input.projectId));
-    if (!project) throw invalid('Choose a project.');
+    const { project, member } = await projectOf(tx, actor, input.projectId);
+    if (!canWorkRole(member.role)) throw forbidden('Guests can comment on tasks but not create them.');
+    checkPair(input);
+    const assignee = await checkAssignee(tx, project.id, input.assigneeId);
+    await checkReviewer(tx, project.id, input.reviewerId);
     const unknown = input.repos.filter((repo) => !project.repos.includes(repo));
     if (unknown.length) throw invalid(`${unknown.join(', ')} is not a repo of ${project.name}.`);
 
@@ -75,16 +86,19 @@ export function updateTask(
   input: z.output<typeof updateTaskSchema>,
 ): Promise<TaskDetail> {
   return db.transaction(async (tx) => {
-    const task = await lockTask(tx, numberFrom(key));
-    assertCan(task, actor, 'updateDetails', 'edit this task');
+    const { task, member } = await lockTask(tx, actor, numberFrom(key));
+    assertCan(task, member, 'updateDetails', 'edit this task');
 
     const next = { ...task, ...input };
-    const assigneeChanged = next.assigneeId !== task.assigneeId;
-    const reviewerChanged = next.reviewerId !== task.reviewerId;
-    if (assigneeChanged || reviewerChanged) {
-      const { assignee, reviewer } = await checkPeople(tx, next.assigneeId, next.reviewerId);
-      if (assigneeChanged) await record(tx, task.number, actor, 'assigned', assignee.name);
-      if (reviewerChanged) await record(tx, task.number, actor, 'reviewer_changed', reviewer.name);
+    // Only the person being changed is checked. The other one may have left the project, and is replaced next.
+    checkPair(next);
+    if (next.assigneeId !== task.assigneeId) {
+      const assignee = await checkAssignee(tx, task.projectId, next.assigneeId);
+      await record(tx, task.number, actor, 'assigned', assignee.name);
+    }
+    if (next.reviewerId !== task.reviewerId) {
+      const reviewer = await checkReviewer(tx, task.projectId, next.reviewerId);
+      await record(tx, task.number, actor, 'reviewer_changed', reviewer.name);
     }
 
     const details = { title: 'title', description: 'description', dueOn: 'due date', labels: 'labels' } as const;
@@ -106,8 +120,8 @@ export function addComment(
   { text }: z.output<typeof messageSchema>,
 ): Promise<TaskDetail> {
   return db.transaction(async (tx) => {
-    const task = await lockTask(tx, numberFrom(key));
-    assertCan(task, actor, 'comment', 'comment on this task');
+    const { task, member } = await lockTask(tx, actor, numberFrom(key));
+    assertCan(task, member, 'comment', 'comment on this task');
     const [comment] = await tx
       .insert(comments)
       .values({ taskNumber: task.number, authorId: actor.id, text })

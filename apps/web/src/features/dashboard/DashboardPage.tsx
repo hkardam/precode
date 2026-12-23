@@ -6,7 +6,8 @@ import { Link } from 'react-router';
 import { queries } from '../../lib/api.ts';
 import { timeAgo } from '../../lib/format.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
-import { canWork, useMe } from '../auth/useMe.ts';
+import { useMe } from '../auth/useMe.ts';
+import { FirstProject } from '../projects/FirstProject.tsx';
 import { NewTaskDialog } from '../tasks/NewTaskDialog.tsx';
 import { byUrgency } from '../tasks/order.ts';
 import { TaskRow } from '../tasks/TaskRow.tsx';
@@ -14,6 +15,7 @@ import { TaskRow } from '../tasks/TaskRow.tsx';
 export function DashboardPage() {
   const me = useMe();
   const dashboard = useQuery(queries.dashboard());
+  const projects = useQuery(queries.projects());
   const [isCreating, setIsCreating] = useState(false);
   return (
     <>
@@ -21,14 +23,25 @@ export function DashboardPage() {
       <div className="pc-pagehead">
         <h1>Dashboard</h1>
         <span className="pc-spacer" />
-        {canWork(me) && (
+        {projects.data?.some((project) => project.can.createTasks) && (
           <Button variant="primary" icon="plus" onClick={() => setIsCreating(true)}>
             New task
           </Button>
         )}
-        <p className="sub">Good to see you, {me.name.split(' ')[0]}. This is everything waiting on you.</p>
+        <p className="sub">
+          Good to see you, {me.name.split(' ')[0]}.{' '}
+          {projects.data?.length === 0 ? 'Start here.' : 'This is everything waiting on you.'}
+        </p>
       </div>
-      <Loaded query={dashboard}>{(data) => <DashboardContent data={data} />}</Loaded>
+      <Loaded query={projects}>
+        {(list) =>
+          list.length ? (
+            <Loaded query={dashboard}>{(data) => <DashboardContent data={data} />}</Loaded>
+          ) : (
+            <FirstProject />
+          )
+        }
+      </Loaded>
       {isCreating && <NewTaskDialog onClose={() => setIsCreating(false)} />}
     </>
   );

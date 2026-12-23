@@ -8,7 +8,7 @@ import { dueLabel } from '../../lib/format.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
 import { StatusBadge } from '../../lib/status.tsx';
 import { useDebounced } from '../../lib/useDebounced.ts';
-import { canWork, useMe } from '../auth/useMe.ts';
+import { FirstProject } from '../projects/FirstProject.tsx';
 import { NewTaskDialog } from './NewTaskDialog.tsx';
 import { byUrgency } from './order.ts';
 import { TaskRow } from './TaskRow.tsx';
@@ -30,7 +30,6 @@ const peopleOptions = [
 ] as const;
 
 export function TasksPage() {
-  const me = useMe();
   const projects = useQuery(queries.projects());
   // Filters live in the address, so a filtered board can be shared and survives a reload.
   const [params, setParams] = useSearchParams();
@@ -64,7 +63,7 @@ export function TasksPage() {
       <div className="pc-pagehead">
         <h1>Tasks</h1>
         <span className="pc-spacer" />
-        {canWork(me) && (
+        {projects.data?.some((project) => project.can.createTasks) && (
           <Button variant="primary" icon="plus" onClick={() => setIsCreating(true)}>
             New task
           </Button>
@@ -121,7 +120,9 @@ export function TasksPage() {
       </div>
       <Loaded query={tasks}>
         {(list) =>
-          list.length === 0 ? (
+          projects.data?.length === 0 ? (
+            <FirstProject />
+          ) : list.length === 0 ? (
             <div className="pc-card">
               <EmptyState title="No tasks match">Change the filters, or create a task.</EmptyState>
             </div>

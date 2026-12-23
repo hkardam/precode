@@ -1,7 +1,8 @@
 import { findMentions, type TaskDetail, type UserRef } from '@cadence/contracts';
 import { and, desc, eq, inArray, lte, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
-import { activity, comments, outbox, users } from '../../db/schema.ts';
+import { activity, comments, outbox, projectMembers, tasks, users } from '../../db/schema.ts';
+import { AppError } from '../../lib/errors.ts';
 import type { Actor } from '../tasks/policy.ts';
 import { getTask } from '../tasks/repository.ts';
 
@@ -19,7 +20,17 @@ export interface Notice {
 export const receiverKey = ({ to }: Notice) =>
   'person' in to ? `person:${to.person.id}` : `project:${to.projectId}`;
 
-const actorColumns = { id: users.id, name: users.name, email: users.email, role: users.role };
+const actorColumns = { id: users.id, name: users.name, email: users.email };
+
+/** The task as someone sees it, or nothing when they have left the project since. */
+async function taskFor(db: Db, person: Actor, number: number): Promise<TaskDetail | undefined> {
+  try {
+    return await getTask(db, person, number);
+  } catch (error) {
+    if (error instanceof AppError && error.status === 404) return undefined;
+    throw error;
+  }
+}
 
 /** Works out who should hear about an event now. Nobody does if the task has moved on in the meantime. */
 export async function noticesFor(db: Db, event: typeof outbox.$inferSelect): Promise<Notice[]> {
@@ -39,13 +50,14 @@ export async function noticesFor(db: Db, event: typeof outbox.$inferSelect): Pro
     .where(eq(activity.id, event.activityId!));
   if (!found) return [];
   const { entry, by } = found;
-  const task = await getTask(db, by, entry.taskNumber);
+  const task = await taskFor(db, by, entry.taskNumber);
+  if (!task) return [];
 
   const tell = async (kind: Notice['kind'], person: UserRef, text: string | null = null): Promise<Notice[]> => {
     if (person.id === by.id) return [];
     const [receiver] = await db.select(actorColumns).from(users).where(eq(users.id, person.id));
-    if (!receiver) return [];
-    return [{ kind, to: { person: receiver }, by, task: await getTask(db, receiver, entry.taskNumber), text }];
+    const seen = receiver && (await taskFor(db, receiver, entry.taskNumber));
+    return seen ? [{ kind, to: { person: receiver }, by, task: seen, text }] : [];
   };
 
   switch (entry.kind) {
@@ -82,7 +94,7 @@ export async function noticesFor(db: Db, event: typeof outbox.$inferSelect): Pro
   }
 }
 
-/** Mentions use first names, as in the web app. When two people share one, both hear about it. */
+/** Mentions use first names, as in the web app. When two people in a project share one, both hear about it. */
 async function mentionNotices(
   db: Db,
   taskNumber: number,
@@ -95,12 +107,14 @@ async function mentionNotices(
   const people = await db
     .select(actorColumns)
     .from(users)
+    .innerJoin(projectMembers, eq(projectMembers.userId, users.id))
+    .innerJoin(tasks, and(eq(tasks.projectId, projectMembers.projectId), eq(tasks.number, taskNumber)))
     .where(inArray(sql`lower(split_part(${users.name}, ' ', 1))`, names));
-  return Promise.all(
-    people
-      .filter((person) => person.id !== by.id && person.id !== exceptId)
-      .map(async (person): Promise<Notice> => {
-        return { kind: 'mentioned', to: { person }, by, task: await getTask(db, person, taskNumber), text };
-      }),
-  );
+  const notices: Notice[] = [];
+  for (const person of people) {
+    if (person.id === by.id || person.id === exceptId) continue;
+    const task = await taskFor(db, person, taskNumber);
+    if (task) notices.push({ kind: 'mentioned', to: { person }, by, task, text });
+  }
+  return notices;
 }

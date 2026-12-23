@@ -156,7 +156,6 @@ describe('signing in', () => {
     await saveCredentials({ XDG_CONFIG_HOME: configFolder }, { server: 'https://old.example', token: 'cad_old' });
     answers = { Server: 'cadence.example', Email: 'neha@example.test', Password: ' spaces kept ' };
     replies['/api/auth/token'] = newToken;
-    replies['/api/auth/me'] = { id, name: 'Neha S.', email: 'neha@example.test', role: 'lead' };
 
     expect(await run(['login'], io())).toBe(0);
     expect(requests[0]?.body).toMatchObject({ email: 'neha@example.test', password: ' spaces kept ' });
@@ -167,7 +166,7 @@ describe('signing in', () => {
       server: 'https://cadence.example',
       token: 'cad_new',
     });
-    expect(output).toEqual(['Signed in to https://cadence.example as Neha S. (Lead/Reviewer).']);
+    expect(output).toEqual(['Signed in to https://cadence.example as Neha S. (neha@example.test).']);
   });
 
   test('signs out here even when the server is unreachable', async () => {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { projectRoleSchema } from './enums.ts';
 import { dateSchema, noteKindSchema } from './models.ts';
 import { sectionsSchema } from './sections.ts';
 
@@ -7,8 +8,19 @@ const label = z.string().trim().min(1).max(40);
 const labels = z.array(label).max(20).transform((all) => [...new Set(all)]);
 const version = z.number().int().nonnegative();
 
+const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
+
+export const minPasswordLength = 10;
+
+export const signUpSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  email,
+  password: z.string().min(minPasswordLength).max(200),
+});
+export type SignUpInput = z.input<typeof signUpSchema>;
+
 export const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email()),
+  email,
   password: z.string().min(1).max(200),
 });
 export type LoginInput = z.input<typeof loginSchema>;
@@ -29,6 +41,12 @@ export const createProjectSchema = z.object({
   repos: z.array(z.string().trim().min(1).max(120)).max(50).default([]),
 });
 export type CreateProjectInput = z.input<typeof createProjectSchema>;
+
+export const addPersonSchema = z.object({ email, role: projectRoleSchema });
+export type AddPersonInput = z.input<typeof addPersonSchema>;
+
+export const updateMemberSchema = z.object({ role: projectRoleSchema });
+export type UpdateMemberInput = z.input<typeof updateMemberSchema>;
 
 export const taskFilterSchema = z.object({
   projectId: z.uuid().optional(),

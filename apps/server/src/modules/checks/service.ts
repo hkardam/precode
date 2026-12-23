@@ -9,14 +9,19 @@ import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
 import { tasks } from '../../db/schema.ts';
-import { keyOf } from '../tasks/repository.ts';
+import type { Actor } from '../tasks/policy.ts';
+import { findTasks } from '../tasks/repository.ts';
 
 type Finding = CheckResult['findings'][number];
 
 const approvedStatuses: TaskStatus[] = ['approved', 'in_progress', 'done'];
 
 /** Decides whether a merge request may go ahead. The command line only reports the answer. */
-export async function checkChange(db: Db, { taskKey, repo }: z.output<typeof checkSchema>): Promise<CheckResult> {
+export async function checkChange(
+  db: Db,
+  actor: Actor,
+  { taskKey, repo }: z.output<typeof checkSchema>,
+): Promise<CheckResult> {
   if (taskKey === null) {
     return result(null, [
       {
@@ -27,8 +32,11 @@ export async function checkChange(db: Db, { taskKey, repo }: z.output<typeof che
   }
 
   const number = taskNumberOf(taskKey);
-  const [task] = number === null ? [] : await db.select().from(tasks).where(eq(tasks.number, number));
-  if (!task) return result(null, [{ level: 'error', message: `There is no task ${taskKey}.` }]);
+  const [task] = number === null ? [] : await findTasks(db, actor, eq(tasks.number, number));
+  if (!task) {
+    // Named, because in CI this is whoever made the token, and the fix may be to add them to the project.
+    return result(null, [{ level: 'error', message: `There is no task ${taskKey} in ${actor.name}’s projects.` }]);
+  }
 
   const findings: Finding[] = [];
   if (!approvedStatuses.includes(task.status)) {
@@ -40,7 +48,7 @@ export async function checkChange(db: Db, { taskKey, repo }: z.output<typeof che
   if (repo && task.repos.length && !task.repos.some((name) => sameRepo(name, repo))) {
     findings.push({ level: 'warning', message: `The task covers ${task.repos.join(', ')}, not ${repo}.` });
   }
-  return result({ key: keyOf(task.number), title: task.title, status: task.status }, findings);
+  return result({ key: task.key, title: task.title, status: task.status }, findings);
 }
 
 function result(task: CheckResult['task'], findings: Finding[]): CheckResult {

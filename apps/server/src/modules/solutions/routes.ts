@@ -6,10 +6,8 @@ import {
   saveSolutionSchema,
 } from '@cadence/contracts';
 import { Hono } from 'hono';
-import { z } from 'zod';
 import type { Db } from '../../db/client.ts';
-import { notFound } from '../../lib/errors.ts';
-import { readBody, type AppEnv } from '../../lib/http.ts';
+import { idFrom, readBody, type AppEnv } from '../../lib/http.ts';
 import * as solutions from './service.ts';
 
 /** Mounted under /tasks. */
@@ -40,25 +38,20 @@ export function solutionRoutes(db: Db) {
     );
 }
 
-function noteId(value: string): string {
-  if (!z.uuid().safeParse(value).success) throw notFound('Note');
-  return value;
-}
-
 export function noteRoutes(db: Db) {
   return new Hono<AppEnv>()
     .post('/:id/replies', async (c) =>
       c.json(
-        await solutions.replyToNote(db, c.var.actor, noteId(c.req.param('id')), await readBody(c, messageSchema)),
+        await solutions.replyToNote(db, c.var.actor, idFrom(c.req.param('id'), 'Note'), await readBody(c, messageSchema)),
         201,
       ),
     )
     .post('/:id/resolve', async (c) =>
-      c.json(await solutions.resolveNote(db, c.var.actor, noteId(c.req.param('id')))),
+      c.json(await solutions.resolveNote(db, c.var.actor, idFrom(c.req.param('id'), 'Note'))),
     )
     .post('/:id/apply', async (c) =>
       c.json(
-        await solutions.applySuggestion(db, c.var.actor, noteId(c.req.param('id')), await readBody(c, atVersionSchema)),
+        await solutions.applySuggestion(db, c.var.actor, idFrom(c.req.param('id'), 'Note'), await readBody(c, atVersionSchema)),
       ),
     );
 }

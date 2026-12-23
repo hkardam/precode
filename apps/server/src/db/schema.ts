@@ -1,7 +1,7 @@
 import {
   activityKindSchema,
   noteKindSchema,
-  roleSchema,
+  projectRoleSchema,
   taskStatusSchema,
   tokenScopeSchema,
   type Section,
@@ -16,6 +16,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -24,7 +25,7 @@ import {
 
 const values = <T extends string>(options: readonly T[]) => options as [T, ...T[]];
 
-export const roleEnum = pgEnum('role', values(roleSchema.options));
+export const projectRoleEnum = pgEnum('project_role', values(projectRoleSchema.options));
 export const taskStatusEnum = pgEnum('task_status', values(taskStatusSchema.options));
 export const noteKindEnum = pgEnum('note_kind', values(noteKindSchema.options));
 export const tokenScopeEnum = pgEnum('token_scope', values(tokenScopeSchema.options));
@@ -40,8 +41,6 @@ export const users = pgTable(
     id: id(),
     name: text().notNull(),
     email: text().notNull(),
-    role: roleEnum().notNull(),
-    capacity: integer().notNull().default(5),
     passwordHash: text().notNull(),
     createdAt: createdAt(),
   },
@@ -83,12 +82,49 @@ export const apiTokens = pgTable(
 
 export const projects = pgTable('projects', {
   id: id(),
-  name: text().notNull().unique(),
+  name: text().notNull(),
   client: text().notNull().default(''),
   description: text().notNull().default(''),
   repos: text().array().notNull().default([]),
   createdAt: createdAt(),
 });
+
+/** Who belongs to a project. Everything in a project is invisible to everyone else. */
+export const projectMembers = pgTable(
+  'project_members',
+  {
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: projectRoleEnum().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.userId] }), index().on(t.userId)],
+);
+
+export const invites = pgTable(
+  'invites',
+  {
+    id: id(),
+    /** SHA-256 of the secret in the link. */
+    tokenHash: text().notNull().unique(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    /** In lower case. Only an account with this address can accept. */
+    email: text().notNull(),
+    role: projectRoleEnum().notNull(),
+    invitedById: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: at().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex().on(t.projectId, t.email)],
+);
 
 /** The Slack channel that hears about a project. */
 export const slackChannels = pgTable('slack_channels', {

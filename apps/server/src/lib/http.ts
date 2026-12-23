@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { Actor } from '../modules/tasks/policy.ts';
-import { invalid } from './errors.ts';
+import { invalid, notFound } from './errors.ts';
 
 export type AppEnv = { Variables: { actor: Actor } };
 
@@ -11,4 +11,10 @@ export async function readBody<T extends z.ZodType>(c: Context, schema: T): Prom
     throw invalid('The request is not valid JSON.');
   });
   return schema.parse(body);
+}
+
+/** An id from the address. Anything malformed can't exist, so it is simply not found. */
+export function idFrom(value: string, what: string): string {
+  if (!z.uuid().safeParse(value).success) throw notFound(what);
+  return value;
 }

@@ -10,10 +10,10 @@ let project: Awaited<ReturnType<typeof t.addProject>>;
 
 beforeAll(async () => {
   t = await startTestApp('solutions');
-  lead = await t.addUser('Neha', 'lead');
-  otherLead = await t.addUser('Lina', 'lead');
-  dev = await t.addUser('Aarav', 'developer');
-  project = await t.addProject();
+  lead = await t.addUser('Neha');
+  otherLead = await t.addUser('Lina');
+  dev = await t.addUser('Aarav');
+  project = await t.addProject({ reviewer: [lead, otherLead], developer: dev });
 });
 afterAll(async () => {
   expect(t.errors).toEqual([]);

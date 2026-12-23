@@ -9,5 +9,5 @@ import { checkChange } from './service.ts';
 export function checkRoutes(db: Db) {
   return new Hono<AppEnv>()
     .use(requireActor(db, 'check'))
-    .post('/', async (c) => c.json(await checkChange(db, await readBody(c, checkSchema))));
+    .post('/', async (c) => c.json(await checkChange(db, c.var.actor, await readBody(c, checkSchema))));
 }

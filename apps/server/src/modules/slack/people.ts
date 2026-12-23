@@ -33,17 +33,17 @@ export function createPeople(db: Db, slack: webApi.WebClient) {
   }
 
   return {
-    /** Who is using Slack, with the role they have right now. Throws when they have no Cadence account. */
+    /** Who is using Slack. Throws when they have no Cadence account. */
     async actor(slackUserId: string): Promise<Actor> {
       const email = await emails(slackUserId, () => emailOf(slackUserId));
       const [actor] = email
         ? await db
-            .select({ id: users.id, name: users.name, email: users.email, role: users.role })
+            .select({ id: users.id, name: users.name, email: users.email })
             .from(users)
             .where(sql`lower(${users.email}) = ${email}`)
         : [];
       if (!actor) {
-        throw forbidden('No Cadence account uses your Slack email address. Ask an admin to add you with that address.');
+        throw forbidden('No Cadence account uses your Slack email address. Sign up in Cadence with that address first.');
       }
       return actor;
     },

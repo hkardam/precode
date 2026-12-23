@@ -7,10 +7,8 @@
     "start": "bun src/api.ts",
     "db:generate": "bunx --bun drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts",
-    "db:seed": "bun src/db/seed.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test",
-    "db:reset": "bun src/db/seed.ts --reset"
+    "test": "bun test"
   },
   "dependencies": {
     "@cadence/contracts": "workspace:*",

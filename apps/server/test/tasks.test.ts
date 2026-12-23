@@ -9,10 +9,10 @@ let project: Awaited<ReturnType<typeof t.addProject>>;
 
 beforeAll(async () => {
   t = await startTestApp('tasks');
-  lead = await t.addUser('Neha', 'lead');
-  dev = await t.addUser('Aarav', 'developer');
-  guest = await t.addUser('Sam', 'guest');
-  project = await t.addProject();
+  lead = await t.addUser('Neha');
+  dev = await t.addUser('Aarav');
+  guest = await t.addUser('Sam');
+  project = await t.addProject({ reviewer: lead, developer: dev, guest });
 });
 afterAll(async () => {
   expect(t.errors).toEqual([]);
@@ -58,12 +58,15 @@ describe('creating tasks', () => {
       { assigneeId: guest.id },
       { reviewerId: guest.id },
       { assigneeId: crypto.randomUUID() },
-      { projectId: crypto.randomUUID() },
       { repos: ['someone-elses-repo'] },
       { title: '   ' },
       { dueOn: '2027-02-31' },
     ];
     for (const changes of attempts) expect((await failure(newTask(changes))).status).toBe(400);
+  });
+
+  test('only happens inside a project the creator belongs to', async () => {
+    expect((await failure(newTask({ projectId: crypto.randomUUID() }))).status).toBe(404);
   });
 
   test('guests can read and comment, but not create or edit', async () => {
@@ -104,7 +107,7 @@ describe('editing tasks', () => {
 
 describe('finding tasks', () => {
   test('filters by person, project and text, treating % and _ as plain characters', async () => {
-    const other = await t.addProject('Checkout SDK', []);
+    const other = await t.addProject({ reviewer: lead, developer: dev }, { name: 'Checkout SDK', repos: [] });
     const refund = await newTask({ title: 'Refund 100% of failed_orders', projectId: other.id, repos: [] });
 
     const keys = async (filter: Parameters<typeof lead.api.tasks>[0], who = lead) =>
@@ -121,22 +124,5 @@ describe('finding tasks', () => {
     for (const key of ['CAD-999999', 'CAD-99999999999999', 'nope', "CAD-1' or 1=1"]) {
       expect((await failure(lead.api.task(key))).status).toBe(404);
     }
-  });
-});
-
-describe('projects and members', () => {
-  test('leads create projects, developers cannot, and names are unique', async () => {
-    const created = await lead.api.createProject({ name: 'Renewals', repos: ['a', 'a'] });
-    expect(created).toMatchObject({ name: 'Renewals', repos: ['a'], taskCounts: {} });
-    expect((await failure(lead.api.createProject({ name: 'Renewals' }))).status).toBe(409);
-    expect((await failure(dev.api.createProject({ name: 'Other' }))).status).toBe(403);
-  });
-
-  test('members show how many tasks they have open, and never a password hash', async () => {
-    const members = await lead.api.members();
-    const mine = await dev.api.tasks({ people: 'assigned' });
-    expect(members.find((m) => m.id === dev.id)?.openTasks).toBe(mine.length);
-    const response = await t.app.request('http://localhost:5173/api/members', { headers: { cookie: dev.cookie() } });
-    expect(await response.text()).not.toContain('argon2');
   });
 });

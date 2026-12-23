@@ -16,7 +16,7 @@ const withToken = (token?: string) =>
 
 describe('tokens', () => {
   test('signing in from the command line gives a token that acts as its owner until sign-out', async () => {
-    const asha = await t.addUser('Asha', 'developer');
+    const asha = await t.addUser('Asha');
     const token = await withToken().loginForToken({ email: asha.email, password, tokenName: 'laptop' });
     const api = withToken(token.secret);
     expect(await api.me()).toEqual(await asha.api.me());
@@ -31,13 +31,13 @@ describe('tokens', () => {
   });
 
   test('a wrong password gives no token', async () => {
-    const bela = await t.addUser('Bela', 'developer');
+    const bela = await t.addUser('Bela');
     const error = await failure(withToken().loginForToken({ email: bela.email, password: 'nope', tokenName: 'x' }));
     expect(error.code).toBe('wrong_credentials');
   });
 
   test('a check token can run checks and nothing else', async () => {
-    const lead = await t.addUser('Lina', 'lead');
+    const lead = await t.addUser('Lina');
     const { secret } = await lead.api.createCheckToken({ name: 'delivery-api' });
     const api = withToken(secret);
     expect((await api.check({ taskKey: null, repo: null })).outcome).toBe('warning');
@@ -46,7 +46,7 @@ describe('tokens', () => {
   });
 
   test('expired, revoked and made-up tokens stop working', async () => {
-    const lead = await t.addUser('Mira', 'lead');
+    const lead = await t.addUser('Mira');
     const expired = await lead.api.createCheckToken({ name: 'expired' });
     const revoked = await lead.api.createCheckToken({ name: 'revoked' });
     await t.db.update(apiTokens).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(apiTokens.id, expired.id));
@@ -56,31 +56,23 @@ describe('tokens', () => {
     }
   });
 
-  test('only leads and admins manage CI tokens, and personal tokens stay private', async () => {
-    const dev = await t.addUser('Dev', 'developer');
-    const lead = await t.addUser('Neha', 'lead');
-    const admin = await t.addUser('Jia', 'admin');
-    expect((await failure(dev.api.createCheckToken({ name: 'mine' }))).status).toBe(403);
-
-    const ci = await lead.api.createCheckToken({ name: 'shared' });
+  test('people see and revoke only their own tokens', async () => {
+    const dev = await t.addUser('Dev');
+    const neha = await t.addUser('Neha');
+    await t.addProject({ maintainer: neha, developer: dev }, { name: 'Shared' });
+    const ci = await dev.api.createCheckToken({ name: 'ci' });
     const personal = await withToken().loginForToken({ email: dev.email, password, tokenName: 'laptop' });
-    const seenBy = async (api: typeof admin.api) => (await api.tokens()).map((token) => token.id);
-    expect(await seenBy(admin.api)).toContain(ci.id);
-    expect(await seenBy(admin.api)).not.toContain(personal.id);
-    expect(await seenBy(dev.api)).toEqual([personal.id]);
-
-    expect((await failure(admin.api.revokeToken(personal.id))).status).toBe(404);
-    expect((await failure(dev.api.revokeToken(ci.id))).status).toBe(404);
-    await admin.api.revokeToken(ci.id);
-    expect(await seenBy(lead.api)).not.toContain(ci.id);
+    expect((await dev.api.tokens()).map((token) => token.id).sort()).toEqual([ci.id, personal.id].sort());
+    expect(await neha.api.tokens()).toEqual([]);
+    for (const { id } of [ci, personal]) expect((await failure(neha.api.revokeToken(id))).status).toBe(404);
   });
 });
 
 describe('checks', () => {
   test('need an approved solution for the right repo', async () => {
-    const lead = await t.addUser('Omar', 'lead');
-    const dev = await t.addUser('Pia', 'developer');
-    const project = await t.addProject('Checks', ['delivery-web', 'delivery-api']);
+    const lead = await t.addUser('Omar');
+    const dev = await t.addUser('Pia');
+    const project = await t.addProject({ reviewer: lead, developer: dev }, { name: 'Checks' });
     const { key } = await lead.api.createTask({
       title: 'Delivery OTP',
       projectId: project.id,
@@ -100,12 +92,23 @@ describe('checks', () => {
   });
 
   test('fail for a task that does not exist, and warn without one', async () => {
-    const dev = await t.addUser('Qadir', 'developer');
+    const dev = await t.addUser('Qadir');
     expect(await dev.api.check({ taskKey: 'CAD-99999', repo: null })).toEqual({
       outcome: 'failed',
       task: null,
-      findings: [{ level: 'error', message: 'There is no task CAD-99999.' }],
+      findings: [{ level: 'error', message: 'There is no task CAD-99999 in Qadir’s projects.' }],
     });
     expect((await dev.api.check({ taskKey: null, repo: null })).outcome).toBe('warning');
+  });
+
+  test('only see tasks in the projects of whoever made the token', async () => {
+    const [rosa, sven, outsider] = [await t.addUser('Rosa'), await t.addUser('Sven'), await t.addUser('Tara')];
+    const project = await t.addProject({ maintainer: rosa, developer: sven }, { name: 'Private' });
+    const people = { assigneeId: sven.id, reviewerId: rosa.id };
+    const { key } = await rosa.api.createTask({ title: 'Secret plan', projectId: project.id, ...people });
+    const { secret } = await outsider.api.createCheckToken({ name: 'ci' });
+    const seen = await withToken(secret).check({ taskKey: key, repo: null });
+    expect(seen).toMatchObject({ outcome: 'failed', task: null });
+    expect(JSON.stringify(seen)).not.toContain('Secret plan');
   });
 });

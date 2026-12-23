@@ -6,6 +6,6 @@ import { createProject, listProjects } from './service.ts';
 
 export function projectRoutes(db: Db) {
   return new Hono<AppEnv>()
-    .get('/', async (c) => c.json(await listProjects(db)))
+    .get('/', async (c) => c.json(await listProjects(db, c.var.actor)))
     .post('/', async (c) => c.json(await createProject(db, c.var.actor, await readBody(c, createProjectSchema)), 201));
 }

@@ -1,16 +1,15 @@
-import { statusLabels, taskStatusSchema, type CreateProjectInput, type Project } from '@cadence/contracts';
-import { Button, Chip, Dialog, EmptyState, Field } from '@cadence/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { projectRoleLabels, statusLabels, taskStatusSchema, type Project } from '@cadence/contracts';
+import { Badge, Button, Chip } from '@cadence/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { api, messageOf, queries } from '../../lib/api.ts';
-import { plural, splitList } from '../../lib/format.ts';
+import { queries } from '../../lib/api.ts';
+import { plural } from '../../lib/format.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
-import { showToast } from '../../lib/toast.ts';
-import { canLead, useMe } from '../auth/useMe.ts';
+import { FirstProject } from './FirstProject.tsx';
+import { NewProjectDialog } from './NewProjectDialog.tsx';
 
 export function ProjectsPage() {
-  const me = useMe();
   const projects = useQuery(queries.projects());
   const [isCreating, setIsCreating] = useState(false);
   return (
@@ -19,11 +18,9 @@ export function ProjectsPage() {
       <div className="pc-pagehead">
         <h1>Projects</h1>
         <span className="pc-spacer" />
-        {canLead(me) && (
-          <Button variant="primary" icon="plus" onClick={() => setIsCreating(true)}>
-            New project
-          </Button>
-        )}
+        <Button variant="primary" icon="plus" onClick={() => setIsCreating(true)}>
+          New project
+        </Button>
       </div>
       <Loaded query={projects}>
         {(list) =>
@@ -34,9 +31,7 @@ export function ProjectsPage() {
               ))}
             </div>
           ) : (
-            <div className="pc-card">
-              <EmptyState title="No projects yet">An admin or a lead can create the first one.</EmptyState>
-            </div>
+            <FirstProject />
           )
         }
       </Loaded>
@@ -56,11 +51,15 @@ function ProjectCard({ project }: { project: Project }) {
   return (
     <article className="pc-card proj">
       <div>
-        <h2 className="pc-card__title">
-          <Link className="cover-link" to={`/tasks?project=${project.id}`}>
-            {project.name}
-          </Link>
-        </h2>
+        <div className="pc-row-flex">
+          <h2 className="pc-card__title">
+            <Link className="cover-link" to={`/projects/${project.id}`}>
+              {project.name}
+            </Link>
+          </h2>
+          <span className="pc-spacer" />
+          <Badge>{projectRoleLabels[project.role]}</Badge>
+        </div>
         {project.client && <div className="small pc-muted">{project.client}</div>}
       </div>
       {project.description && <p className="pc-muted">{project.description}</p>}
@@ -84,68 +83,5 @@ function ProjectCard({ project }: { project: Project }) {
         )}
       </div>
     </article>
-  );
-}
-
-function NewProjectDialog({ onClose }: { onClose: () => void }) {
-  const client = useQueryClient();
-  const create = useMutation({
-    mutationFn: (input: CreateProjectInput) => api.createProject(input),
-    onSuccess: (project) => {
-      void client.invalidateQueries({ queryKey: queries.projects().queryKey });
-      showToast(`Created ${project.name}.`);
-      onClose();
-    },
-  });
-
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    create.mutate({
-      name: String(form.get('name')),
-      client: String(form.get('client')),
-      description: String(form.get('description')),
-      repos: splitList(String(form.get('repos'))),
-    });
-  }
-
-  return (
-    <Dialog
-      title="New project"
-      onClose={onClose}
-      actions={
-        <>
-          {create.isError && (
-            <p className="form-error" role="alert">
-              {messageOf(create.error)}
-            </p>
-          )}
-          <span className="pc-spacer" />
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="new-project" variant="primary" disabled={create.isPending}>
-            {create.isPending ? 'Creating…' : 'Create project'}
-          </Button>
-        </>
-      }
-    >
-      <form id="new-project" className="stack-sm" onSubmit={onSubmit}>
-        <div className="field-row">
-          <Field label="Name">
-            <input className="pc-input" name="name" required maxLength={120} autoFocus />
-          </Field>
-          <Field label="Client">
-            <input className="pc-input" name="client" maxLength={120} />
-          </Field>
-        </div>
-        <Field label="Description">
-          <textarea className="pc-textarea" name="description" maxLength={2000} />
-        </Field>
-        <Field label="Repos" hint="Separate repos with commas.">
-          <input className="pc-input" name="repos" placeholder="delivery-web, delivery-api" />
-        </Field>
-      </form>
-    </Dialog>
   );
 }
