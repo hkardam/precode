@@ -1,5 +1,5 @@
 {
-  "name": "@precode/server",
+  "name": "@cadence/server",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,7 +13,7 @@
     "db:reset": "bun src/db/seed.ts --reset"
   },
   "dependencies": {
-    "@precode/contracts": "workspace:*",
+    "@cadence/contracts": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.5",
     "postgres": "^4.3.0",

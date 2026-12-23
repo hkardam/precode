@@ -1,5 +1,5 @@
-import { codeLanguages, newId, type Section } from '@precode/contracts';
-import { Button, Diagram, Icon } from '@precode/ui';
+import { codeLanguages, newId, type Section } from '@cadence/contracts';
+import { Button, Diagram, Icon } from '@cadence/ui';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AutoTextarea } from '../../lib/AutoTextarea.tsx';
 

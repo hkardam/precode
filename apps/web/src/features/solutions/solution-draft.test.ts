@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ApiError, type SaveSolutionInput, type Section } from '@precode/contracts';
+import { ApiError, type SaveSolutionInput, type Section } from '@cadence/contracts';
 import { SolutionDraft } from './solution-draft.ts';
 
 const text = (body: string): Section[] => [{ id: 'a', title: 'Approach', type: 'text', body }];

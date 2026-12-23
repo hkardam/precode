@@ -43,7 +43,7 @@ describe('creating tasks', () => {
       assignee: { name: 'Aarav' },
       nextStep: null,
     });
-    expect(task.key).toMatch(/^PRE-\d+$/);
+    expect(task.key).toMatch(/^CAD-\d+$/);
     expect(task.activity.map((a) => [a.kind, a.detail])).toEqual([
       ['created', null],
       ['assigned', 'Aarav'],
@@ -118,7 +118,7 @@ describe('finding tasks', () => {
   });
 
   test('unknown and malformed keys are not found', async () => {
-    for (const key of ['PRE-999999', 'PRE-99999999999999', 'nope', "PRE-1' or 1=1"]) {
+    for (const key of ['CAD-999999', 'CAD-99999999999999', 'nope', "CAD-1' or 1=1"]) {
       expect((await failure(lead.api.task(key))).status).toBe(404);
     }
   });

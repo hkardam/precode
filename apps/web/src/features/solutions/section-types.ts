@@ -1,5 +1,5 @@
-import type { SectionType } from '@precode/contracts';
-import type { IconName } from '@precode/ui';
+import type { SectionType } from '@cadence/contracts';
+import type { IconName } from '@cadence/ui';
 
 export const sectionTypes: Record<SectionType, { icon: IconName; description: string }> = {
   text: { icon: 'text', description: 'Plain writing' },

@@ -1,4 +1,4 @@
-import { Button, EmptyState } from '@precode/ui';
+import { Button, EmptyState } from '@cadence/ui';
 import type { UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { messageOf } from './api.ts';

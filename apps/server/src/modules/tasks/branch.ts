@@ -1,6 +1,6 @@
 const filler = new Set(['a', 'an', 'the', 'for', 'of', 'and', 'to', 'with', 'in', 'on', 'between', 'by']);
 
-/** PRE-147 "Delivery OTP check at the doorstep" becomes pre-147-delivery-otp-check. */
+/** CAD-147 "Delivery OTP check at the doorstep" becomes cad-147-delivery-otp-check. */
 export function branchName(key: string, title: string): string {
   const words = title
     .toLowerCase()

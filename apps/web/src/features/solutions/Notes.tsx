@@ -1,5 +1,5 @@
-import { sectionText, type Note, type NoteKind, type Section, type TaskDetail } from '@precode/contracts';
-import { Avatar, Badge, Button, Field, Icon } from '@precode/ui';
+import { sectionText, type Note, type NoteKind, type Section, type TaskDetail } from '@cadence/contracts';
+import { Avatar, Badge, Button, Field, Icon } from '@cadence/ui';
 import { useState, type FormEvent } from 'react';
 import { api, useTaskChange } from '../../lib/api.ts';
 import { timeAgo } from '../../lib/format.ts';

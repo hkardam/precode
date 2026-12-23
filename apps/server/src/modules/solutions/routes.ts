@@ -4,7 +4,7 @@ import {
   messageSchema,
   requestChangesSchema,
   saveSolutionSchema,
-} from '@precode/contracts';
+} from '@cadence/contracts';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Db } from '../../db/client.ts';

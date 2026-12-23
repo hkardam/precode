@@ -6,8 +6,8 @@ import {
   type Section,
   type SectionType,
   type TaskDetail,
-} from '@precode/contracts';
-import { Button, Icon, Menu, type MenuItem } from '@precode/ui';
+} from '@cadence/contracts';
+import { Button, Icon, Menu, type MenuItem } from '@cadence/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, queries, storeTask, useTaskChange } from '../../lib/api.ts';

@@ -5,7 +5,7 @@ import {
   type Note,
   type TaskDetail,
   type TaskSummary,
-} from '@precode/contracts';
+} from '@cadence/contracts';
 import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../../db/client.ts';
@@ -15,10 +15,10 @@ import { permissionsFor, type Actor } from './policy.ts';
 
 export type TaskRow = typeof tasks.$inferSelect;
 
-export const keyOf = (number: number) => `PRE-${number}`;
+export const keyOf = (number: number) => `CAD-${number}`;
 
 export function numberFrom(key: string): number {
-  const match = /^PRE-(\d{1,9})$/i.exec(key);
+  const match = /^CAD-(\d{1,9})$/i.exec(key);
   if (!match) throw notFound('Task');
   return Number(match[1]);
 }

@@ -4,8 +4,8 @@ import {
   type ActivityKind,
   type Comment,
   type TaskDetail,
-} from '@precode/contracts';
-import { Avatar, Button, Icon, Segmented, type IconName, type Tone } from '@precode/ui';
+} from '@cadence/contracts';
+import { Avatar, Button, Icon, Segmented, type IconName, type Tone } from '@cadence/ui';
 import { useState, type FormEvent } from 'react';
 import { api, useTaskChange } from '../../lib/api.ts';
 import { timeAgo } from '../../lib/format.ts';

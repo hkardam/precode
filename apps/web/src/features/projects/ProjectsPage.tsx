@@ -1,5 +1,5 @@
-import { statusLabels, taskStatusSchema, type CreateProjectInput, type Project } from '@precode/contracts';
-import { Button, Chip, Dialog, EmptyState, Field } from '@precode/ui';
+import { statusLabels, taskStatusSchema, type CreateProjectInput, type Project } from '@cadence/contracts';
+import { Button, Chip, Dialog, EmptyState, Field } from '@cadence/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
@@ -15,7 +15,7 @@ export function ProjectsPage() {
   const [isCreating, setIsCreating] = useState(false);
   return (
     <>
-      <title>Projects · PreCode</title>
+      <title>Projects · Cadence</title>
       <div className="pc-pagehead">
         <h1>Projects</h1>
         <span className="pc-spacer" />

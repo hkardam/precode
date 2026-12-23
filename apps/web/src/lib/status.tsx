@@ -1,5 +1,5 @@
-import { statusLabels, type TaskStatus } from '@precode/contracts';
-import { Badge, type Tone } from '@precode/ui';
+import { statusLabels, type TaskStatus } from '@cadence/contracts';
+import { Badge, type Tone } from '@cadence/ui';
 
 const tones: Record<TaskStatus, Tone> = {
   open: 'pending',

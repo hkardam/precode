@@ -1,4 +1,4 @@
-import { ApiError, type SaveSolutionInput, type Section } from '@precode/contracts';
+import { ApiError, type SaveSolutionInput, type Section } from '@cadence/contracts';
 
 export type DraftStatus = 'saved' | 'unsaved' | 'saving' | 'failed' | 'conflict';
 

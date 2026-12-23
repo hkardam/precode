@@ -1,17 +1,17 @@
-import { createClient, type Role } from '@precode/contracts';
+import { createClient, type Role } from '@cadence/contracts';
 import postgres from 'postgres';
 import { createApp } from '../src/app.ts';
 import { connect } from '../src/db/client.ts';
 import { applyMigrations } from '../src/db/migrations.ts';
 import { projects, users } from '../src/db/schema.ts';
 
-const serverUrl = process.env.TEST_DATABASE_SERVER ?? 'postgres://precode:precode@127.0.0.1:5440';
+const serverUrl = process.env.TEST_DATABASE_SERVER ?? 'postgres://cadence:cadence@127.0.0.1:5440';
 export const webOrigin = 'http://localhost:5173';
 export const password = 'correct horse battery';
 
 /** Each test file gets its own database, so files never see each other's data. */
 export async function startTestApp(name: string) {
-  const database = `precode_test_${name}`;
+  const database = `cadence_test_${name}`;
   const admin = postgres(`${serverUrl}/postgres`, { max: 1, onnotice: () => {} });
   await admin.unsafe(`drop database if exists ${database} with (force)`);
   await admin.unsafe(`create database ${database}`);
@@ -24,7 +24,7 @@ export async function startTestApp(name: string) {
   const passwordHash = await Bun.password.hash(password, { algorithm: 'argon2id', memoryCost: 1024, timeCost: 1 });
 
   async function addUser(name: string, role: Role) {
-    const email = `${name.toLowerCase()}@precode.test`;
+    const email = `${name.toLowerCase()}@cadence.test`;
     const [user] = await db.insert(users).values({ name, email, role, passwordHash }).returning();
     if (!user) throw new Error('User was not created');
 

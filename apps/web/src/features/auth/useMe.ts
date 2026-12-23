@@ -1,4 +1,4 @@
-import type { Me } from '@precode/contracts';
+import type { Me } from '@cadence/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { queries } from '../../lib/api.ts';
 

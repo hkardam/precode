@@ -1,5 +1,5 @@
-import type { TaskFilter, TaskStatus, TaskSummary } from '@precode/contracts';
-import { Avatar, Button, Chip, EmptyState, Segmented } from '@precode/ui';
+import type { TaskFilter, TaskStatus, TaskSummary } from '@cadence/contracts';
+import { Avatar, Button, Chip, EmptyState, Segmented } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -60,7 +60,7 @@ export function TasksPage() {
 
   return (
     <>
-      <title>Tasks · PreCode</title>
+      <title>Tasks · Cadence</title>
       <div className="pc-pagehead">
         <h1>Tasks</h1>
         <span className="pc-spacer" />

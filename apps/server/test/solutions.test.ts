@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { createSection, type Section } from '@precode/contracts';
+import { createSection, type Section } from '@cadence/contracts';
 import { failure, startTestApp } from './harness.ts';
 
 let t: Awaited<ReturnType<typeof startTestApp>>;

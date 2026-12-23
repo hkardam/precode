@@ -1,5 +1,5 @@
-import { ApiError, type TaskDetail } from '@precode/contracts';
-import { Avatar, Button, EmptyState, Field } from '@precode/ui';
+import { ApiError, type TaskDetail } from '@cadence/contracts';
+import { Avatar, Button, EmptyState, Field } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
@@ -19,7 +19,7 @@ export function TaskPage() {
   if (task.error instanceof ApiError && task.error.status === 404) {
     return (
       <div className="pc-card">
-        <title>Task not found · PreCode</title>
+        <title>Task not found · Cadence</title>
         <EmptyState title={`There is no task ${key}`}>
           <Link to="/tasks">Back to tasks</Link>
         </EmptyState>
@@ -39,7 +39,7 @@ function TaskView({ task }: { task: TaskDetail }) {
   ];
   return (
     <>
-      <title>{`${task.key} ${task.title} · PreCode`}</title>
+      <title>{`${task.key} ${task.title} · Cadence`}</title>
       <nav className="crumb" aria-label="Breadcrumb">
         <Link to="/projects">Projects</Link>
         <span>/</span>

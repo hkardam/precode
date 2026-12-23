@@ -1,5 +1,5 @@
-import type { CreateTaskInput, Member, Project } from '@precode/contracts';
-import { Button, Dialog, Field } from '@precode/ui';
+import type { CreateTaskInput, Member, Project } from '@cadence/contracts';
+import { Button, Dialog, Field } from '@cadence/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';

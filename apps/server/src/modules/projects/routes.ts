@@ -1,4 +1,4 @@
-import { createProjectSchema } from '@precode/contracts';
+import { createProjectSchema } from '@cadence/contracts';
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.ts';
 import { readBody, type AppEnv } from '../../lib/http.ts';

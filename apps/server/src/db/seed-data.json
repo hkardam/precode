@@ -3,63 +3,63 @@
     {
       "id": "ak",
       "name": "Aarav K.",
-      "email": "aarav@precode.test",
+      "email": "aarav@cadence.test",
       "role": "developer",
       "capacity": 5
     },
     {
       "id": "ns",
       "name": "Neha S.",
-      "email": "neha@precode.test",
+      "email": "neha@cadence.test",
       "role": "lead",
       "capacity": 6
     },
     {
       "id": "mr",
       "name": "Meera R.",
-      "email": "meera@precode.test",
+      "email": "meera@cadence.test",
       "role": "developer",
       "capacity": 5
     },
     {
       "id": "rd",
       "name": "Rohan D.",
-      "email": "rohan@precode.test",
+      "email": "rohan@cadence.test",
       "role": "developer",
       "capacity": 5
     },
     {
       "id": "jp",
       "name": "Jia P.",
-      "email": "jia@precode.test",
+      "email": "jia@cadence.test",
       "role": "admin",
       "capacity": 4
     },
     {
       "id": "lm",
       "name": "Lina M.",
-      "email": "lina@precode.test",
+      "email": "lina@cadence.test",
       "role": "lead",
       "capacity": 5
     },
     {
       "id": "pv",
       "name": "Priya V.",
-      "email": "priya@precode.test",
+      "email": "priya@cadence.test",
       "role": "developer",
       "capacity": 5
     },
     {
       "id": "dk",
       "name": "Dev K.",
-      "email": "dev@precode.test",
+      "email": "dev@cadence.test",
       "role": "developer",
       "capacity": 4
     },
     {
       "id": "sl",
       "name": "Sam L.",
-      "email": "sam@precode.test",
+      "email": "sam@cadence.test",
       "role": "guest",
       "capacity": 2
     }
@@ -720,7 +720,7 @@
       "repos": [
         "rider-api"
       ],
-      "branch": "pre-136-paginate-nearby-orders",
+      "branch": "cad-136-paginate-nearby-orders",
       "createdMinutesAgo": 12960,
       "savedMinutesAgo": 5760,
       "submittedMinutesAgo": 5760,
@@ -769,7 +769,7 @@
           "actor": "mr",
           "minutesAgo": 2880,
           "kind": "started",
-          "detail": "pre-136-paginate-nearby-orders"
+          "detail": "cad-136-paginate-nearby-orders"
         }
       ]
     },
@@ -1203,7 +1203,7 @@
       "repos": [
         "checkout-sdk"
       ],
-      "branch": "pre-167-refund-status-tracker",
+      "branch": "cad-167-refund-status-tracker",
       "createdMinutesAgo": 10080,
       "savedMinutesAgo": 4320,
       "submittedMinutesAgo": 4320,
@@ -1230,7 +1230,7 @@
           "actor": "rd",
           "minutesAgo": 1440,
           "kind": "started",
-          "detail": "pre-167-refund-status-tracker"
+          "detail": "cad-167-refund-status-tracker"
         }
       ]
     },
@@ -1508,7 +1508,7 @@
       "repos": [
         "renewals-web"
       ],
-      "branch": "pre-173-autopay-mandate-setup",
+      "branch": "cad-173-autopay-mandate-setup",
       "createdMinutesAgo": 11520,
       "savedMinutesAgo": 5760,
       "submittedMinutesAgo": 5760,
@@ -1535,7 +1535,7 @@
           "actor": "pv",
           "minutesAgo": 2880,
           "kind": "started",
-          "detail": "pre-173-autopay-mandate-setup"
+          "detail": "cad-173-autopay-mandate-setup"
         }
       ]
     },

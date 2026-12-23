@@ -4,7 +4,7 @@ import {
   roleSchema,
   taskStatusSchema,
   type Section,
-} from '@precode/contracts';
+} from '@cadence/contracts';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -72,7 +72,7 @@ export const projects = pgTable('projects', {
 export const tasks = pgTable(
   'tasks',
   {
-    /** Shown as PRE-<number>. */
+    /** Shown as CAD-<number>. */
     number: integer().primaryKey().generatedByDefaultAsIdentity(),
     title: text().notNull(),
     description: text().notNull().default(''),

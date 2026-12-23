@@ -1,4 +1,4 @@
-import type { Dashboard } from '@precode/contracts';
+import type { Dashboard } from '@cadence/contracts';
 import { and, eq, ne, or } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.ts';

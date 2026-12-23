@@ -3,16 +3,16 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "precode",
+      "name": "cadence",
       "devDependencies": {
         "@types/bun": "^1.5.0",
         "typescript": "^7.1.2",
       },
     },
     "apps/server": {
-      "name": "@precode/server",
+      "name": "@cadence/server",
       "dependencies": {
-        "@precode/contracts": "workspace:*",
+        "@cadence/contracts": "workspace:*",
         "drizzle-orm": "^0.45.4",
         "hono": "^5.0.5",
         "postgres": "^4.3.0",
@@ -23,10 +23,10 @@
       },
     },
     "apps/web": {
-      "name": "@precode/web",
+      "name": "@cadence/web",
       "dependencies": {
-        "@precode/contracts": "workspace:*",
-        "@precode/ui": "workspace:*",
+        "@cadence/contracts": "workspace:*",
+        "@cadence/ui": "workspace:*",
         "@tanstack/react-query": "^5.108.9",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -40,13 +40,13 @@
       },
     },
     "packages/contracts": {
-      "name": "@precode/contracts",
+      "name": "@cadence/contracts",
       "dependencies": {
         "zod": "^4.6.7",
       },
     },
     "packages/ui": {
-      "name": "@precode/ui",
+      "name": "@cadence/ui",
       "dependencies": {
         "@fontsource-variable/jetbrains-mono": "^5.3.1",
         "@fontsource-variable/nunito": "^5.3.1",
@@ -58,6 +58,14 @@
     },
   },
   "packages": {
+    "@cadence/contracts": ["@cadence/contracts@workspace:packages/contracts"],
+
+    "@cadence/server": ["@cadence/server@workspace:apps/server"],
+
+    "@cadence/ui": ["@cadence/ui@workspace:packages/ui"],
+
+    "@cadence/web": ["@cadence/web@workspace:apps/web"],
+
     "@drizzle-team/brocli": ["@drizzle-team/brocli@0.10.2", "", {}, "sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w=="],
 
     "@esbuild-kit/core-utils": ["@esbuild-kit/core-utils@3.3.2", "", { "dependencies": { "esbuild": "~0.18.20", "source-map-support": "^0.5.21" } }, "sha512-sPRAnw9CdSsRmEtnsl2WXWdyquogVpB3yZ3dgwJfe8zrOzTsV7cJvmwrKVa+0ma5BoiGJ+BoqkMvawbayKUsqQ=="],
@@ -121,14 +129,6 @@
     "@fontsource-variable/nunito": ["@fontsource-variable/nunito@5.3.1", "", {}, "sha512-u19JtI1Qw2Hn0875WF1a3ggiLj+hy5pgS+/JDuYOh/YpzK9cOa4M+DyIWXveA23BMaPKXzacelgz7RSswOXjPQ=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.163.0", "", {}, "sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w=="],
-
-    "@precode/contracts": ["@precode/contracts@workspace:packages/contracts"],
-
-    "@precode/server": ["@precode/server@workspace:apps/server"],
-
-    "@precode/ui": ["@precode/ui@workspace:packages/ui"],
-
-    "@precode/web": ["@precode/web@workspace:apps/web"],
 
     "@remix-run/route-pattern": ["@remix-run/route-pattern@0.22.1", "", {}, "sha512-czdGJWh09Lapvcqt7Vb09KlrU2PhRJ8xQaI+AItTuD9aDJ5MAgxnS38lnys6Ll+6RJEqPiaUqTwIQhVLwFvv+w=="],
 

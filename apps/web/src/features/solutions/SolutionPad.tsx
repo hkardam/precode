@@ -1,5 +1,5 @@
-import { sectionTypeLabels, type NoteKind, type TaskDetail } from '@precode/contracts';
-import { Button, EmptyState } from '@precode/ui';
+import { sectionTypeLabels, type NoteKind, type TaskDetail } from '@cadence/contracts';
+import { Button, EmptyState } from '@cadence/ui';
 import { useState } from 'react';
 import { NoteForm } from './Notes.tsx';
 import { OrphanedNotes, PadFrame, SectionNotes, SectionTag } from './PadFrame.tsx';

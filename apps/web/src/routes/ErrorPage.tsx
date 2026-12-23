@@ -1,10 +1,10 @@
-import { EmptyState } from '@precode/ui';
+import { EmptyState } from '@cadence/ui';
 import { Link } from 'react-router';
 
 function MessagePage({ title, message }: { title: string; message: string }) {
   return (
     <main className="sign-in">
-      <title>{`${title} · PreCode`}</title>
+      <title>{`${title} · Cadence`}</title>
       <div className="pc-card sign-in__card">
         <EmptyState title={title}>
           <p>{message}</p>

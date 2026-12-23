@@ -1,5 +1,5 @@
-import { sectionTypeLabels, type Note, type Section, type TaskDetail } from '@precode/contracts';
-import { Avatar, Badge, Button, Icon } from '@precode/ui';
+import { sectionTypeLabels, type Note, type Section, type TaskDetail } from '@cadence/contracts';
+import { Avatar, Badge, Button, Icon } from '@cadence/ui';
 import { useState, type ReactNode } from 'react';
 import { clockTime, plural, timeAgo } from '../../lib/format.ts';
 import { StatusBadge } from '../../lib/status.tsx';

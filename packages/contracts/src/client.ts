@@ -52,12 +52,12 @@ export function createClient({ baseUrl = '', fetch: send = (url, init) => fetch(
           : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
       });
     } catch {
-      throw new ApiError(0, 'offline', 'Could not reach PreCode. Check your connection and try again.');
+      throw new ApiError(0, 'offline', 'Could not reach Cadence. Check your connection and try again.');
     }
     if (!response.ok) {
       const parsed = errorSchema.safeParse(await response.json().catch(() => null));
       if (parsed.success) throw new ApiError(response.status, parsed.data.error.code, parsed.data.error.message);
-      throw new ApiError(response.status, 'unexpected', `PreCode returned an unexpected error (${response.status}).`);
+      throw new ApiError(response.status, 'unexpected', `Cadence returned an unexpected error (${response.status}).`);
     }
     return schema ? schema.parse(await response.json()) : (undefined as T);
   }

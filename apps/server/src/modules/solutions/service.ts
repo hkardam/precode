@@ -9,7 +9,7 @@ import {
   type saveSolutionSchema,
   type Section,
   type TaskDetail,
-} from '@precode/contracts';
+} from '@cadence/contracts';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';

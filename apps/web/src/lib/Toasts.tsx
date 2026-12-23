@@ -1,4 +1,4 @@
-import { Button } from '@precode/ui';
+import { Button } from '@cadence/ui';
 import { useSyncExternalStore } from 'react';
 import { toastStore } from './toast.ts';
 

@@ -6,7 +6,7 @@ const forDevelopment = <T extends z.ZodType>(schema: T, value: string) =>
 
 const env = z
   .object({
-    DATABASE_URL: forDevelopment(z.string().min(1), 'postgres://precode:precode@127.0.0.1:5440/precode'),
+    DATABASE_URL: forDevelopment(z.string().min(1), 'postgres://cadence:cadence@127.0.0.1:5440/cadence'),
     WEB_ORIGIN: forDevelopment(z.url(), 'http://localhost:5173'),
     PORT: z.coerce.number().int().default(4100),
     HOST: z.string().default('127.0.0.1'),

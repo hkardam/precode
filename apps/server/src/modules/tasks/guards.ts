@@ -1,4 +1,4 @@
-import { statusLabels, type TaskPermissions } from '@precode/contracts';
+import { statusLabels, type TaskPermissions } from '@cadence/contracts';
 import { conflict, forbidden } from '../../lib/errors.ts';
 import { permissionsFor, type Actor } from './policy.ts';
 import { allStatuses, type TaskRow } from './repository.ts';

@@ -1,4 +1,4 @@
-import type { Role, TaskPermissions, TaskStatus } from '@precode/contracts';
+import type { Role, TaskPermissions, TaskStatus } from '@cadence/contracts';
 
 export interface Actor {
   id: string;

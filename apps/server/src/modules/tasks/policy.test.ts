@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { taskStatusSchema, type Role, type TaskPermissions, type TaskStatus } from '@precode/contracts';
+import { taskStatusSchema, type Role, type TaskPermissions, type TaskStatus } from '@cadence/contracts';
 import { branchName } from './branch.ts';
 import { permissionsFor, type TaskFacts } from './policy.ts';
 
-const person = (id: string, role: Role) => ({ id, name: id, email: `${id}@precode.test`, role });
+const person = (id: string, role: Role) => ({ id, name: id, email: `${id}@cadence.test`, role });
 const task = (status: TaskStatus, changes: Partial<TaskFacts> = {}): TaskFacts => ({
   status,
   creatorId: 'creator',
@@ -46,6 +46,6 @@ describe('permissions', () => {
 });
 
 test('branch names use the key and the first three meaningful words', () => {
-  expect(branchName('PRE-147', 'Delivery OTP check at the doorstep')).toBe('pre-147-delivery-otp-check');
-  expect(branchName('PRE-9', 'संपर्क')).toBe('pre-9');
+  expect(branchName('CAD-147', 'Delivery OTP check at the doorstep')).toBe('cad-147-delivery-otp-check');
+  expect(branchName('CAD-9', 'संपर्क')).toBe('cad-9');
 });

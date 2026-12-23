@@ -1,5 +1,5 @@
 {
-  "name": "@precode/web",
+  "name": "@cadence/web",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,8 +9,8 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@precode/contracts": "workspace:*",
-    "@precode/ui": "workspace:*",
+    "@cadence/contracts": "workspace:*",
+    "@cadence/ui": "workspace:*",
     "@tanstack/react-query": "^5.108.9",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

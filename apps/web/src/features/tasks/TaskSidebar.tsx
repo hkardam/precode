@@ -1,5 +1,5 @@
-import type { Member, TaskDetail, UpdateTaskInput } from '@precode/contracts';
-import { Avatar, Button, Chip } from '@precode/ui';
+import type { Member, TaskDetail, UpdateTaskInput } from '@cadence/contracts';
+import { Avatar, Button, Chip } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';

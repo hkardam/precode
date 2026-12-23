@@ -1,5 +1,5 @@
-import { describeActivity, type Activity, type Dashboard, type TaskSummary } from '@precode/contracts';
-import { Avatar, Button, EmptyState } from '@precode/ui';
+import { describeActivity, type Activity, type Dashboard, type TaskSummary } from '@cadence/contracts';
+import { Avatar, Button, EmptyState } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -17,7 +17,7 @@ export function DashboardPage() {
   const [isCreating, setIsCreating] = useState(false);
   return (
     <>
-      <title>Dashboard · PreCode</title>
+      <title>Dashboard · Cadence</title>
       <div className="pc-pagehead">
         <h1>Dashboard</h1>
         <span className="pc-spacer" />

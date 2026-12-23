@@ -1,5 +1,5 @@
-import type { TaskDetail } from '@precode/contracts';
-import { Button, Dialog, Field, Icon, type IconName, type Tone } from '@precode/ui';
+import type { TaskDetail } from '@cadence/contracts';
+import { Button, Dialog, Field, Icon, type IconName, type Tone } from '@cadence/ui';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, useTaskChange } from '../../lib/api.ts';
 import { dueLabel, plural, timeAgo } from '../../lib/format.ts';

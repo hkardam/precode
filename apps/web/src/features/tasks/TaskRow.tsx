@@ -1,5 +1,5 @@
-import type { TaskSummary } from '@precode/contracts';
-import { Avatar } from '@precode/ui';
+import type { TaskSummary } from '@cadence/contracts';
+import { Avatar } from '@cadence/ui';
 import { Link } from 'react-router';
 import { dueLabel } from '../../lib/format.ts';
 import { StatusBadge } from '../../lib/status.tsx';

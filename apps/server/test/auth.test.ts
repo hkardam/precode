@@ -29,20 +29,20 @@ describe('sign-in', () => {
 
   test('gives the same answer for a wrong password and an unknown email', async () => {
     await t.addUser('Bela', 'developer');
-    const wrong = await post('/auth/login', { email: 'bela@precode.test', password: 'nope' });
-    const unknown = await post('/auth/login', { email: 'nobody@precode.test', password: 'nope' });
+    const wrong = await post('/auth/login', { email: 'bela@cadence.test', password: 'nope' });
+    const unknown = await post('/auth/login', { email: 'nobody@cadence.test', password: 'nope' });
     expect([wrong.status, unknown.status]).toEqual([401, 401]);
     expect(await wrong.json()).toEqual(await unknown.json());
   });
 
   test('ignores capitals in the email', async () => {
     await t.addUser('Chitra', 'developer');
-    expect((await post('/auth/login', { email: 'CHITRA@Precode.test', password })).status).toBe(200);
+    expect((await post('/auth/login', { email: 'CHITRA@Cadence.test', password })).status).toBe(200);
   });
 
   test('sets a cookie scripts cannot read, and stores only its hash', async () => {
     await t.addUser('Dev', 'developer');
-    const response = await post('/auth/login', { email: 'dev@precode.test', password });
+    const response = await post('/auth/login', { email: 'dev@cadence.test', password });
     const cookie = response.headers.get('set-cookie')!;
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('SameSite=Lax');
@@ -58,7 +58,7 @@ describe('sign-in', () => {
   });
 
   test('blocks requests that come from another site', async () => {
-    const response = await post('/auth/login', { email: 'dev@precode.test', password }, { origin: 'https://evil.example' });
+    const response = await post('/auth/login', { email: 'dev@cadence.test', password }, { origin: 'https://evil.example' });
     expect(response.status).toBe(403);
 
     const farid = await t.addUser('Farid', 'developer');
@@ -74,13 +74,13 @@ describe('sign-in', () => {
     let now = 0;
     const throttle = createLoginThrottle(() => now);
     for (let i = 0; i < 10; i++) {
-      throttle.check('a@precode.test');
-      throttle.fail('a@precode.test');
+      throttle.check('a@cadence.test');
+      throttle.fail('a@cadence.test');
     }
-    expect(() => throttle.check('a@precode.test')).toThrow('Too many');
-    expect(() => throttle.check('b@precode.test')).not.toThrow();
+    expect(() => throttle.check('a@cadence.test')).toThrow('Too many');
+    expect(() => throttle.check('b@cadence.test')).not.toThrow();
     now = 16 * 60 * 1000;
-    expect(() => throttle.check('a@precode.test')).not.toThrow();
+    expect(() => throttle.check('a@cadence.test')).not.toThrow();
   });
 });
 
@@ -94,10 +94,10 @@ test('every route except sign-in and health needs a session', async () => {
     ['POST', '/projects'],
     ['GET', '/tasks'],
     ['POST', '/tasks'],
-    ['GET', '/tasks/PRE-1'],
-    ['PATCH', '/tasks/PRE-1'],
-    ['PUT', '/tasks/PRE-1/solution'],
-    ['POST', '/tasks/PRE-1/approve'],
+    ['GET', '/tasks/CAD-1'],
+    ['PATCH', '/tasks/CAD-1'],
+    ['PUT', '/tasks/CAD-1/solution'],
+    ['POST', '/tasks/CAD-1/approve'],
     ['POST', `/notes/${id}/apply`],
   ];
   for (const [method, path] of routes) {

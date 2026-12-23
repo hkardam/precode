@@ -1,5 +1,5 @@
-import { roleLabels } from '@precode/contracts';
-import { Avatar, Button, Icon, type IconName } from '@precode/ui';
+import { roleLabels } from '@cadence/contracts';
+import { Avatar, Button, Icon, type IconName } from '@cadence/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
@@ -37,7 +37,7 @@ function Navigation() {
     <nav className="pc-nav" aria-label="Main">
       <div className="pc-nav__brand">
         <span className="pc-nav__mark" />
-        PreCode
+        Cadence
       </div>
       <NavItem to="/" icon="dashboard">
         Dashboard
@@ -90,7 +90,7 @@ function ThemeButton() {
       icon={next === 'dark' ? 'moon' : 'sun'}
       onClick={() => {
         document.documentElement.dataset.theme = next;
-        localStorage.setItem('precode-theme', next);
+        localStorage.setItem('cadence-theme', next);
         setTheme(next);
       }}
     >

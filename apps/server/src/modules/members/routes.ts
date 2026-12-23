@@ -1,4 +1,4 @@
-import type { Member } from '@precode/contracts';
+import type { Member } from '@cadence/contracts';
 import { and, asc, count, eq, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.ts';

@@ -1,5 +1,5 @@
-import type { LoginInput } from '@precode/contracts';
-import { Button, Field } from '@precode/ui';
+import type { LoginInput } from '@cadence/contracts';
+import { Button, Field } from '@cadence/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
@@ -37,11 +37,11 @@ export function SignInPage() {
 
   return (
     <main className="sign-in">
-      <title>Sign in · PreCode</title>
+      <title>Sign in · Cadence</title>
       <form className="pc-card sign-in__card" onSubmit={onSubmit}>
         <div className="pc-nav__brand">
           <span className="pc-nav__mark" />
-          PreCode
+          Cadence
         </div>
         <h1 className="title">Sign in</h1>
         <Field label="Email">
@@ -66,7 +66,7 @@ export function SignInPage() {
                 key={name}
                 size="sm"
                 disabled={signIn.isPending}
-                onClick={() => signIn.mutate({ email: `${name}@precode.test`, password: 'precode' })}
+                onClick={() => signIn.mutate({ email: `${name}@cadence.test`, password: 'cadence' })}
               >
                 {label}
               </Button>

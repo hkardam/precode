@@ -1,4 +1,4 @@
-import { ApiError, createClient, type TaskDetail, type TaskFilter } from '@precode/contracts';
+import { ApiError, createClient, type TaskDetail, type TaskFilter } from '@cadence/contracts';
 import {
   keepPreviousData,
   MutationCache,

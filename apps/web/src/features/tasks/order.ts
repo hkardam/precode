@@ -1,4 +1,4 @@
-import type { TaskStatus, TaskSummary } from '@precode/contracts';
+import type { TaskStatus, TaskSummary } from '@cadence/contracts';
 
 const urgency: Record<TaskStatus, number> = {
   changes: 0,

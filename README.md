@@ -1,4 +1,4 @@
-# PreCode
+# Cadence
 
 Plan before code. Someone opens a task, the assignee writes a solution, and a reviewer approves it before people or coding agents build it.
 
@@ -11,14 +11,14 @@ bun run setup   # install packages, start Postgres, create tables, add sample da
 bun run dev     # web app on http://localhost:5173, API on http://localhost:4100
 ```
 
-Sample accounts all use the password `precode`:
+Sample accounts all use the password `cadence`:
 
 | Email | Role | Can |
 |---|---|---|
-| `aarav@precode.test` | Developer | Write and submit solutions |
-| `neha@precode.test` | Lead | Review, approve and add projects |
-| `jia@precode.test` | Admin | The same as a lead, plus leave review notes on any task |
-| `sam@precode.test` | Guest | Read and comment |
+| `aarav@cadence.test` | Developer | Write and submit solutions |
+| `neha@cadence.test` | Lead | Review, approve and add projects |
+| `jia@cadence.test` | Admin | The same as a lead, plus leave review notes on any task |
+| `sam@cadence.test` | Guest | Read and comment |
 
 ## Layout
 
@@ -35,7 +35,7 @@ docs/prototype/  The original static prototype, kept as the design reference
 
 Rules that keep it tidy:
 
-- Only `apps/server` touches the database. Everything else calls the API through `@precode/contracts`.
+- Only `apps/server` touches the database. Everything else calls the API through `@cadence/contracts`.
 - Each server module keeps its rules in `service.ts`. Routes only translate HTTP, and bots will do the same for chat.
 - Who may do what is decided in `apps/server/src/modules/tasks/policy.ts`. The API sends the result as `can`, so clients never repeat the rules.
 - Packages the desktop app will share must use `node:` APIs, not `Bun.*`, because Electron runs Node.

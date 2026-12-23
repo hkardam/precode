@@ -1,4 +1,4 @@
-import { loginSchema, type Me } from '@precode/contracts';
+import { loginSchema, type Me } from '@cadence/contracts';
 import { sql } from 'drizzle-orm';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -10,7 +10,7 @@ import type { Actor } from '../tasks/policy.ts';
 import { createSession, deleteSession, findActor, sessionDays } from './sessions.ts';
 import { createLoginThrottle } from './throttle.ts';
 
-const cookieName = 'precode_session';
+const cookieName = 'cadence_session';
 
 // Checked when the email is unknown, so response times don't reveal who has an account.
 const decoyHash = Bun.password.hashSync('no account has this password');

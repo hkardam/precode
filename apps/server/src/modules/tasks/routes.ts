@@ -1,4 +1,4 @@
-import { createTaskSchema, messageSchema, taskFilterSchema, updateTaskSchema } from '@precode/contracts';
+import { createTaskSchema, messageSchema, taskFilterSchema, updateTaskSchema } from '@cadence/contracts';
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.ts';
 import { readBody, type AppEnv } from '../../lib/http.ts';

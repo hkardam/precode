@@ -1,5 +1,5 @@
 {
-  "name": "@precode/contracts",
+  "name": "@cadence/contracts",
   "private": true,
   "type": "module",
   "exports": {

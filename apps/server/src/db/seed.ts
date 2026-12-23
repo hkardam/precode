@@ -1,4 +1,4 @@
-import { roleSchema, sectionsSchema, taskStatusSchema, activityKindSchema, noteKindSchema } from '@precode/contracts';
+import { roleSchema, sectionsSchema, taskStatusSchema, activityKindSchema, noteKindSchema } from '@cadence/contracts';
 import { sql } from 'drizzle-orm';
 import { config } from '../config.ts';
 import { connect, type Db } from './client.ts';
@@ -6,7 +6,7 @@ import { activity, comments, noteReplies, notes, projects, tasks, users } from '
 import data from './seed-data.json';
 
 /** Every sample account signs in with this. The seed only runs against a local database. */
-const samplePassword = 'precode';
+const samplePassword = 'cadence';
 
 const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(config.databaseUrl).hostname);
 if (config.isProduction || !isLocal) {
@@ -115,7 +115,7 @@ try {
     }
     await insertSampleData(tx);
     console.log(`Added ${data.users.length} people, ${data.projects.length} projects and ${data.tasks.length} tasks.`);
-    console.log(`Sign in as aarav@precode.test (developer) or neha@precode.test (reviewer). Password: ${samplePassword}`);
+    console.log(`Sign in as aarav@cadence.test (developer) or neha@cadence.test (reviewer). Password: ${samplePassword}`);
   });
 } finally {
   await close();

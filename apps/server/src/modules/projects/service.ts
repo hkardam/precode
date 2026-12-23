@@ -1,4 +1,4 @@
-import type { createProjectSchema, Project } from '@precode/contracts';
+import type { createProjectSchema, Project } from '@cadence/contracts';
 import { asc, count } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';

@@ -1,5 +1,5 @@
-import type { Section } from '@precode/contracts';
-import { Diagram, Icon } from '@precode/ui';
+import type { Section } from '@cadence/contracts';
+import { Diagram, Icon } from '@cadence/ui';
 import { RichText } from '../../lib/RichText.tsx';
 
 /** A section as readers see it. */
