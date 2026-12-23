@@ -1,0 +1,209 @@
+import {
+  sectionText,
+  taskStatusSchema,
+  type Activity,
+  type Note,
+  type TaskDetail,
+  type TaskSummary,
+} from '@precode/contracts';
+import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import type { Db } from '../../db/client.ts';
+import { activity, comments, noteReplies, notes, projects, tasks, users } from '../../db/schema.ts';
+import { notFound } from '../../lib/errors.ts';
+import { permissionsFor, type Actor } from './policy.ts';
+
+export type TaskRow = typeof tasks.$inferSelect;
+
+export const keyOf = (number: number) => `PRE-${number}`;
+
+export function numberFrom(key: string): number {
+  const match = /^PRE-(\d{1,9})$/i.exec(key);
+  if (!match) throw notFound('Task');
+  return Number(match[1]);
+}
+
+/** Loads a task and holds it until the transaction ends, so two people cannot change it at once. */
+export async function lockTask(tx: Db, number: number): Promise<TaskRow> {
+  const [task] = await tx.select().from(tasks).where(eq(tasks.number, number)).for('update');
+  if (!task) throw notFound('Task');
+  return task;
+}
+
+export async function record(
+  tx: Db,
+  taskNumber: number,
+  actor: Actor,
+  kind: Activity['kind'],
+  detail: string | null = null,
+): Promise<void> {
+  await tx.insert(activity).values({ taskNumber, actorId: actor.id, kind, detail });
+}
+
+const creator = alias(users, 'creator');
+const assignee = alias(users, 'assignee');
+const reviewer = alias(users, 'reviewer');
+const approver = alias(users, 'approver');
+
+function selectTasks(db: Db) {
+  return db
+    .select({
+      task: tasks,
+      project: { id: projects.id, name: projects.name },
+      creator: { id: creator.id, name: creator.name },
+      assignee: { id: assignee.id, name: assignee.name },
+      reviewer: { id: reviewer.id, name: reviewer.name },
+      approvedBy: { id: approver.id, name: approver.name },
+    })
+    .from(tasks)
+    .innerJoin(projects, eq(projects.id, tasks.projectId))
+    .innerJoin(creator, eq(creator.id, tasks.creatorId))
+    .innerJoin(assignee, eq(assignee.id, tasks.assigneeId))
+    .innerJoin(reviewer, eq(reviewer.id, tasks.reviewerId))
+    .leftJoin(approver, eq(approver.id, tasks.approvedById));
+}
+type JoinedTask = Awaited<ReturnType<typeof selectTasks>>[number];
+
+const iso = (value: Date | null) => value?.toISOString() ?? null;
+
+function toSummary(row: JoinedTask, actor: Actor): TaskSummary {
+  const { task } = row;
+  const can = permissionsFor(task, actor);
+  return {
+    key: keyOf(task.number),
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    project: row.project,
+    creator: row.creator,
+    assignee: row.assignee,
+    reviewer: row.reviewer,
+    dueOn: task.dueOn,
+    labels: task.labels,
+    repos: task.repos,
+    branch: task.branch,
+    createdAt: task.createdAt.toISOString(),
+    submittedAt: iso(task.submittedAt),
+    approvedAt: iso(task.approvedAt),
+    approvedBy: row.approvedBy,
+    nextStep: can.editSolution ? 'write' : can.review ? 'review' : null,
+  };
+}
+
+export async function findTasks(db: Db, actor: Actor, where?: SQL): Promise<TaskSummary[]> {
+  const rows = await selectTasks(db)
+    .where(where)
+    .orderBy(sql`${tasks.dueOn} asc nulls last`, asc(tasks.number));
+  return rows.map((row) => toSummary(row, actor));
+}
+
+export async function getTask(db: Db, actor: Actor, number: number): Promise<TaskDetail> {
+  const [row] = await selectTasks(db).where(eq(tasks.number, number));
+  if (!row) throw notFound('Task');
+
+  const commentRows = await db
+    .select({ comment: comments, author: { id: users.id, name: users.name } })
+    .from(comments)
+    .innerJoin(users, eq(users.id, comments.authorId))
+    .where(eq(comments.taskNumber, number))
+    .orderBy(asc(comments.createdAt));
+
+  return {
+    ...toSummary(row, actor),
+    sections: row.task.sections,
+    version: row.task.version,
+    savedAt: iso(row.task.savedAt),
+    notes: await findNotes(db, actor, row.task),
+    comments: commentRows.map(({ comment, author }) => ({
+      id: comment.id,
+      author,
+      text: comment.text,
+      createdAt: comment.createdAt.toISOString(),
+    })),
+    activity: await findActivity(db, { taskNumber: number }),
+    can: permissionsFor(row.task, actor),
+  };
+}
+
+async function findNotes(db: Db, actor: Actor, task: TaskRow): Promise<Note[]> {
+  const rows = await db
+    .select({ note: notes, author: { id: users.id, name: users.name } })
+    .from(notes)
+    .innerJoin(users, eq(users.id, notes.authorId))
+    .where(eq(notes.taskNumber, task.number))
+    .orderBy(asc(notes.createdAt));
+  if (!rows.length) return [];
+
+  const replies = await db
+    .select({ reply: noteReplies, author: { id: users.id, name: users.name } })
+    .from(noteReplies)
+    .innerJoin(users, eq(users.id, noteReplies.authorId))
+    .where(
+      inArray(
+        noteReplies.noteId,
+        rows.map((r) => r.note.id),
+      ),
+    )
+    .orderBy(asc(noteReplies.createdAt));
+
+  const canEdit = permissionsFor(task, actor).editSolution;
+  return rows.map(({ note, author }) => {
+    const section = task.sections.find((s) => s.id === note.sectionId);
+    const isOpen = note.resolvedAt === null;
+    return {
+      id: note.id,
+      sectionId: note.sectionId,
+      sectionTitle: section?.title || note.sectionTitle,
+      kind: note.kind,
+      author,
+      text: note.text,
+      proposed: note.proposed,
+      before: note.proposed === null ? null : isOpen && section ? sectionText(section) : note.before,
+      createdAt: note.createdAt.toISOString(),
+      resolved: isOpen ? null : note.applied ? 'applied' : 'resolved',
+      replies: replies
+        .filter((r) => r.reply.noteId === note.id)
+        .map((r) => ({
+          id: r.reply.id,
+          author: r.author,
+          text: r.reply.text,
+          createdAt: r.reply.createdAt.toISOString(),
+        })),
+      can: {
+        resolve: isOpen && canResolve(task, note, actor),
+        apply: isOpen && canEdit && note.proposed !== null && section !== undefined,
+      },
+    };
+  });
+}
+
+export const canResolve = (task: TaskRow, note: { authorId: string }, actor: Actor) =>
+  actor.id === task.assigneeId || actor.id === note.authorId;
+
+export async function findActivity(
+  db: Db,
+  { taskNumber, newest }: { taskNumber?: number; newest?: number },
+): Promise<Activity[]> {
+  const query = db
+    .select({ entry: activity, actor: { id: users.id, name: users.name } })
+    .from(activity)
+    .innerJoin(users, eq(users.id, activity.actorId))
+    .where(and(taskNumber === undefined ? undefined : eq(activity.taskNumber, taskNumber)))
+    .orderBy(newest ? desc(activity.createdAt) : asc(activity.createdAt));
+  const rows = await (newest ? query.limit(newest) : query);
+  return rows.map(({ entry, actor }) => ({
+    id: entry.id,
+    taskKey: keyOf(entry.taskNumber),
+    actor,
+    kind: entry.kind,
+    detail: entry.detail,
+    createdAt: entry.createdAt.toISOString(),
+  }));
+}
+
+export async function findUser(db: Db, id: string) {
+  const [user] = await db.select().from(users).where(eq(users.id, id));
+  return user;
+}
+
+export const allStatuses = taskStatusSchema.options;

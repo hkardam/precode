@@ -1,0 +1,142 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { failure, startTestApp } from './harness.ts';
+
+let t: Awaited<ReturnType<typeof startTestApp>>;
+let lead: Awaited<ReturnType<typeof t.addUser>>;
+let dev: typeof lead;
+let guest: typeof lead;
+let project: Awaited<ReturnType<typeof t.addProject>>;
+
+beforeAll(async () => {
+  t = await startTestApp('tasks');
+  lead = await t.addUser('Neha', 'lead');
+  dev = await t.addUser('Aarav', 'developer');
+  guest = await t.addUser('Sam', 'guest');
+  project = await t.addProject();
+});
+afterAll(async () => {
+  expect(t.errors).toEqual([]);
+  await t.stop();
+});
+
+const newTask = (changes = {}) =>
+  lead.api.createTask({
+    title: 'Live map',
+    description: 'Show the courier on a map.',
+    projectId: project.id,
+    assigneeId: dev.id,
+    reviewerId: lead.id,
+    dueOn: '2027-01-15',
+    labels: ['agent-ready', 'agent-ready'],
+    repos: ['delivery-web'],
+    ...changes,
+  });
+
+describe('creating tasks', () => {
+  test('creates an open task and logs who did it', async () => {
+    const task = await newTask();
+    expect(task).toMatchObject({
+      status: 'open',
+      dueOn: '2027-01-15',
+      labels: ['agent-ready'],
+      creator: { name: 'Neha' },
+      assignee: { name: 'Aarav' },
+      nextStep: null,
+    });
+    expect(task.key).toMatch(/^PRE-\d+$/);
+    expect(task.activity.map((a) => [a.kind, a.detail])).toEqual([
+      ['created', null],
+      ['assigned', 'Aarav'],
+    ]);
+    expect((await dev.api.task(task.key)).nextStep).toBe('write');
+  });
+
+  test('rejects assignments that would break the review', async () => {
+    const attempts = [
+      { reviewerId: dev.id },
+      { assigneeId: lead.id, reviewerId: lead.id },
+      { assigneeId: guest.id },
+      { reviewerId: guest.id },
+      { assigneeId: crypto.randomUUID() },
+      { projectId: crypto.randomUUID() },
+      { repos: ['someone-elses-repo'] },
+      { title: '   ' },
+      { dueOn: '2027-02-31' },
+    ];
+    for (const changes of attempts) expect((await failure(newTask(changes))).status).toBe(400);
+  });
+
+  test('guests can read and comment, but not create or edit', async () => {
+    const task = await newTask();
+    const seen = await guest.api.addComment(task.key, { text: 'Looks good to the client.' });
+    expect(seen.comments).toHaveLength(1);
+    expect((await failure(guest.api.updateTask(task.key, { title: 'Mine now' }))).status).toBe(403);
+    const create = guest.api.createTask({
+      title: 'x',
+      projectId: project.id,
+      assigneeId: dev.id,
+      reviewerId: lead.id,
+    });
+    expect((await failure(create)).status).toBe(403);
+  });
+});
+
+describe('editing tasks', () => {
+  test('changes only what was sent, and logs it', async () => {
+    const task = await newTask();
+    const edited = await lead.api.updateTask(task.key, { title: 'Live courier map', dueOn: null });
+    expect(edited).toMatchObject({ title: 'Live courier map', dueOn: null, description: 'Show the courier on a map.' });
+    expect(edited.activity.at(-1)).toMatchObject({ kind: 'details_changed', detail: 'title, due date' });
+  });
+
+  test('an empty or unchanged edit is not logged', async () => {
+    const task = await newTask();
+    await lead.api.updateTask(task.key, {});
+    const same = await lead.api.updateTask(task.key, { title: task.title });
+    expect(same.activity).toHaveLength(task.activity.length);
+  });
+
+  test('cannot make the assignee their own reviewer', async () => {
+    const task = await newTask();
+    expect((await failure(lead.api.updateTask(task.key, { assigneeId: lead.id }))).status).toBe(400);
+  });
+});
+
+describe('finding tasks', () => {
+  test('filters by person, project and text, treating % and _ as plain characters', async () => {
+    const other = await t.addProject('Checkout SDK', []);
+    const refund = await newTask({ title: 'Refund 100% of failed_orders', projectId: other.id, repos: [] });
+
+    const keys = async (filter: Parameters<typeof lead.api.tasks>[0], who = lead) =>
+      (await who.api.tasks(filter)).map((x) => x.key);
+    expect(await keys({ projectId: other.id })).toEqual([refund.key]);
+    expect(await keys({ search: '100%' })).toEqual([refund.key]);
+    expect(await keys({ search: 'd_o' })).toEqual([refund.key]);
+    expect(await keys({ search: refund.key.toLowerCase() })).toContain(refund.key);
+    expect(await keys({ people: 'assigned' })).toEqual([]);
+    expect(await keys({ people: 'assigned' }, dev)).toContain(refund.key);
+  });
+
+  test('unknown and malformed keys are not found', async () => {
+    for (const key of ['PRE-999999', 'PRE-99999999999999', 'nope', "PRE-1' or 1=1"]) {
+      expect((await failure(lead.api.task(key))).status).toBe(404);
+    }
+  });
+});
+
+describe('projects and members', () => {
+  test('leads create projects, developers cannot, and names are unique', async () => {
+    const created = await lead.api.createProject({ name: 'Renewals', repos: ['a', 'a'] });
+    expect(created).toMatchObject({ name: 'Renewals', repos: ['a'], taskCounts: {} });
+    expect((await failure(lead.api.createProject({ name: 'Renewals' }))).status).toBe(409);
+    expect((await failure(dev.api.createProject({ name: 'Other' }))).status).toBe(403);
+  });
+
+  test('members show how many tasks they have open, and never a password hash', async () => {
+    const members = await lead.api.members();
+    const mine = await dev.api.tasks({ people: 'assigned' });
+    expect(members.find((m) => m.id === dev.id)?.openTasks).toBe(mine.length);
+    const response = await t.app.request('http://localhost:5173/api/members', { headers: { cookie: dev.cookie() } });
+    expect(await response.text()).not.toContain('argon2');
+  });
+});

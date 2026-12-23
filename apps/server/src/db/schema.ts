@@ -1,0 +1,185 @@
+import {
+  activityKindSchema,
+  noteKindSchema,
+  roleSchema,
+  taskStatusSchema,
+  type Section,
+} from '@precode/contracts';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+const values = <T extends string>(options: readonly T[]) => options as [T, ...T[]];
+
+export const roleEnum = pgEnum('role', values(roleSchema.options));
+export const taskStatusEnum = pgEnum('task_status', values(taskStatusSchema.options));
+export const noteKindEnum = pgEnum('note_kind', values(noteKindSchema.options));
+export const activityKindEnum = pgEnum('activity_kind', values(activityKindSchema.options));
+
+const id = () => uuid().primaryKey().defaultRandom();
+const at = () => timestamp({ withTimezone: true });
+const createdAt = () => at().notNull().defaultNow();
+
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    name: text().notNull(),
+    email: text().notNull(),
+    role: roleEnum().notNull(),
+    capacity: integer().notNull().default(5),
+    passwordHash: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('users_email_key').on(sql`lower(${t.email})`)],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    /** SHA-256 of the cookie, so a leaked database cannot be used to sign in. */
+    tokenHash: text().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: at().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+export const projects = pgTable('projects', {
+  id: id(),
+  name: text().notNull().unique(),
+  client: text().notNull().default(''),
+  description: text().notNull().default(''),
+  repos: text().array().notNull().default([]),
+  createdAt: createdAt(),
+});
+
+export const tasks = pgTable(
+  'tasks',
+  {
+    /** Shown as PRE-<number>. */
+    number: integer().primaryKey().generatedByDefaultAsIdentity(),
+    title: text().notNull(),
+    description: text().notNull().default(''),
+    status: taskStatusEnum().notNull().default('open'),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id),
+    creatorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    assigneeId: uuid()
+      .notNull()
+      .references(() => users.id),
+    reviewerId: uuid()
+      .notNull()
+      .references(() => users.id),
+    dueOn: date(),
+    labels: text().array().notNull().default([]),
+    repos: text().array().notNull().default([]),
+    branch: text(),
+    sections: jsonb().$type<Section[]>().notNull().default([]),
+    version: integer().notNull().default(0),
+    savedAt: at(),
+    submittedAt: at(),
+    submittedById: uuid().references(() => users.id),
+    approvedAt: at(),
+    approvedById: uuid().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index().on(t.projectId),
+    index().on(t.assigneeId, t.status),
+    index().on(t.reviewerId, t.status),
+    check('reviewer_is_not_assignee', sql`${t.reviewerId} <> ${t.assigneeId}`),
+  ],
+);
+
+const taskNumber = () =>
+  integer()
+    .notNull()
+    .references(() => tasks.number, { onDelete: 'cascade' });
+
+export const notes = pgTable(
+  'notes',
+  {
+    id: id(),
+    taskNumber: taskNumber(),
+    sectionId: text().notNull(),
+    /** Kept so a note still makes sense after its section is deleted. */
+    sectionTitle: text().notNull(),
+    kind: noteKindEnum().notNull(),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    text: text().notNull(),
+    proposed: text(),
+    /** The section's text when the note was closed. Open notes compare with the current text. */
+    before: text(),
+    resolvedAt: at(),
+    applied: boolean().notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.taskNumber)],
+);
+
+export const noteReplies = pgTable(
+  'note_replies',
+  {
+    id: id(),
+    noteId: uuid()
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    text: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.noteId)],
+);
+
+export const comments = pgTable(
+  'comments',
+  {
+    id: id(),
+    taskNumber: taskNumber(),
+    authorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    text: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.taskNumber)],
+);
+
+export const activity = pgTable(
+  'activity',
+  {
+    id: id(),
+    taskNumber: taskNumber(),
+    actorId: uuid()
+      .notNull()
+      .references(() => users.id),
+    kind: activityKindEnum().notNull(),
+    detail: text(),
+    /** clock_timestamp, not now(), so entries written in one transaction keep their order. */
+    createdAt: at().notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [index().on(t.taskNumber), index().on(t.createdAt)],
+);

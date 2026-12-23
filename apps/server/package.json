@@ -1,0 +1,25 @@
+{
+  "name": "@precode/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/api.ts",
+    "start": "bun src/api.ts",
+    "db:generate": "bunx --bun drizzle-kit generate",
+    "db:migrate": "bun src/db/migrate.ts",
+    "db:seed": "bun src/db/seed.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "db:reset": "bun src/db/seed.ts --reset"
+  },
+  "dependencies": {
+    "@precode/contracts": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.5",
+    "postgres": "^4.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11"
+  }
+}

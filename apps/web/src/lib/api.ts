@@ -1,0 +1,76 @@
+import { ApiError, createClient, type TaskDetail, type TaskFilter } from '@precode/contracts';
+import {
+  keepPreviousData,
+  MutationCache,
+  queryOptions,
+  QueryCache,
+  QueryClient,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { showToast } from './toast.ts';
+
+export const api = createClient();
+
+export const messageOf = (error: unknown) =>
+  error instanceof ApiError ? error.message : 'Something went wrong. Try again in a moment.';
+
+function signOutIfExpired(error: unknown) {
+  if (error instanceof ApiError && error.code === 'unauthenticated') queryClient.setQueryData(queries.me().queryKey, null);
+}
+
+export const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: signOutIfExpired }),
+  mutationCache: new MutationCache({ onError: signOutIfExpired }),
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      // Retrying only helps when the network or server failed, not when the answer was "no".
+      retry: (failures, error) =>
+        failures < 2 && error instanceof ApiError && (error.status === 0 || error.status >= 500),
+    },
+  },
+});
+
+export const queries = {
+  me: () =>
+    queryOptions({
+      queryKey: ['me'],
+      staleTime: 5 * 60_000,
+      queryFn: () =>
+        api.me().catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 401) return null;
+          throw error;
+        }),
+    }),
+  dashboard: () => queryOptions({ queryKey: ['dashboard'], queryFn: api.dashboard }),
+  members: () => queryOptions({ queryKey: ['members'], queryFn: api.members }),
+  projects: () => queryOptions({ queryKey: ['projects'], queryFn: api.projects }),
+  tasks: (filter: TaskFilter) =>
+    queryOptions({ queryKey: ['tasks', filter], queryFn: () => api.tasks(filter), placeholderData: keepPreviousData }),
+  task: (key: string) => queryOptions({ queryKey: ['task', key.toUpperCase()], queryFn: () => api.task(key) }),
+};
+
+/** Shows a changed task at once and marks every list that might include it as out of date. */
+export function storeTask(client: QueryClient, task: TaskDetail) {
+  client.setQueryData(queries.task(task.key).queryKey, task);
+  for (const queryKey of [['dashboard'], ['tasks'], ['projects'], ['members']]) {
+    void client.invalidateQueries({ queryKey });
+  }
+}
+
+/** Runs any API call that returns the updated task: approving, commenting, editing and so on. */
+export function useTaskChange(key: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (change: () => Promise<TaskDetail>) => change(),
+    onSuccess: (task) => storeTask(client, task),
+    onError: (error) => {
+      showToast(messageOf(error), 'error');
+      // A conflict means what is on screen is out of date.
+      if (error instanceof ApiError && error.status === 409) {
+        void client.invalidateQueries({ queryKey: queries.task(key).queryKey });
+      }
+    },
+  });
+}

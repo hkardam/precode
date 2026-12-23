@@ -1,0 +1,88 @@
+/* Precode — generated from tokens.json */
+
+:root, [data-theme="light"] {
+  --surface-000: #fffdfd;
+  --surface-100: #fff5fa;
+  --surface-200: #fce8f2;
+  --surface-300: #f5d3e5;
+  --border: #edc6da;
+  --border-strong: #c989aa;
+  --ink: #39283a;
+  --ink-muted: #806b81;
+  --brand: #c45191;
+  --brand-hover: #a83b78;
+  --on-brand: #ffffff;
+  --brand-soft: #f9ddec;
+  --signal: #f3b64f;
+  --on-signal: #4b3210;
+  --pending: #9a620c;
+  --pending-soft: #fff0ce;
+  --review: #6b66b8;
+  --review-soft: #eeebff;
+  --approved: #43845d;
+  --approved-soft: #e4f5e9;
+  --rejected: #bb5360;
+  --rejected-soft: #ffe8eb;
+  --focus: #9f4f99;
+  --scrim: rgba(57,40,58,0.38);
+  --shadow-raised: 0 3px 12px rgba(153,91,129,0.08);
+  --shadow-overlay: 0 18px 48px rgba(83,45,75,0.22);
+}
+[data-theme="dark"] {
+  --surface-000: #302638;
+  --surface-100: #241d2b;
+  --surface-200: #3a2d40;
+  --surface-300: #4b3850;
+  --border: #59435c;
+  --border-strong: #a67da2;
+  --ink: #fff0fb;
+  --ink-muted: #ccb5ca;
+  --brand: #f08bc4;
+  --brand-hover: #ffacd7;
+  --on-brand: #3b1832;
+  --brand-soft: #4b2d48;
+  --signal: #f2c36c;
+  --on-signal: #432d11;
+  --pending: #f2c36c;
+  --pending-soft: #49391f;
+  --review: #b9a9ff;
+  --review-soft: #3b3155;
+  --approved: #8ed5a3;
+  --approved-soft: #2d4538;
+  --rejected: #ff9ba9;
+  --rejected-soft: #512f3a;
+  --focus: #ffacd7;
+  --scrim: rgba(17,10,20,0.68);
+  --shadow-raised: 0 3px 12px rgba(0,0,0,0.16);
+  --shadow-overlay: 0 18px 48px rgba(0,0,0,0.45);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-8: 48px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+  --control-md: 32px;
+  --control-sm: 24px;
+  --row-web: 44px;
+  --row-ide: 26px;
+  --sidebar-web: 232px;
+  --font-sans: "Nunito", "Trebuchet MS", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.display { font-family: var(--font-sans); font-size: 32px; line-height: 38px; font-weight: 600; letter-spacing: -0.01em; }
+.title { font-family: var(--font-sans); font-size: 22px; line-height: 28px; font-weight: 600; }
+.heading { font-family: var(--font-sans); font-size: 16px; line-height: 24px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.body-strong { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 500; }
+.small { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 400; }
+.label { font-family: var(--font-sans); font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.04em; }
+.ide-body { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 400; }
+.code { font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 400; }
+.code-small { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 400; }

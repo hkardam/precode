@@ -1,0 +1,107 @@
+import { z } from 'zod';
+import {
+  dashboardSchema,
+  meSchema,
+  memberSchema,
+  projectSchema,
+  taskDetailSchema,
+  taskSummarySchema,
+} from './models.ts';
+import type {
+  AtVersionInput,
+  CreateNoteInput,
+  CreateProjectInput,
+  CreateTaskInput,
+  LoginInput,
+  MessageInput,
+  RequestChangesInput,
+  SaveSolutionInput,
+  TaskFilter,
+  UpdateTaskInput,
+} from './requests.ts';
+
+export const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface ClientOptions {
+  /** Empty for the web app, which is served from the same origin as the API. */
+  baseUrl?: string;
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
+}
+
+export function createClient({ baseUrl = '', fetch: send = (url, init) => fetch(url, init) }: ClientOptions = {}) {
+  async function request<T>(method: string, path: string, schema: z.ZodType<T> | null, body?: unknown): Promise<T> {
+    let response: Response;
+    try {
+      response = await send(`${baseUrl}/api${path}`, {
+        method,
+        credentials: 'same-origin',
+        ...(body === undefined
+          ? {}
+          : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      });
+    } catch {
+      throw new ApiError(0, 'offline', 'Could not reach PreCode. Check your connection and try again.');
+    }
+    if (!response.ok) {
+      const parsed = errorSchema.safeParse(await response.json().catch(() => null));
+      if (parsed.success) throw new ApiError(response.status, parsed.data.error.code, parsed.data.error.message);
+      throw new ApiError(response.status, 'unexpected', `PreCode returned an unexpected error (${response.status}).`);
+    }
+    return schema ? schema.parse(await response.json()) : (undefined as T);
+  }
+
+  const task = (key: string) => `/tasks/${encodeURIComponent(key)}`;
+  const note = (id: string) => `/notes/${encodeURIComponent(id)}`;
+
+  return {
+    me: () => request('GET', '/auth/me', meSchema),
+    login: (input: LoginInput) => request('POST', '/auth/login', meSchema, input),
+    logout: () => request<void>('POST', '/auth/logout', null),
+
+    dashboard: () => request('GET', '/dashboard', dashboardSchema),
+    members: () => request('GET', '/members', z.array(memberSchema)),
+    projects: () => request('GET', '/projects', z.array(projectSchema)),
+    createProject: (input: CreateProjectInput) => request('POST', '/projects', projectSchema, input),
+
+    tasks: (filter: TaskFilter = {}) => {
+      const query = new URLSearchParams(
+        Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1])),
+      );
+      return request('GET', `/tasks${query.size ? `?${query}` : ''}`, z.array(taskSummarySchema));
+    },
+    task: (key: string) => request('GET', task(key), taskDetailSchema),
+    createTask: (input: CreateTaskInput) => request('POST', '/tasks', taskDetailSchema, input),
+    updateTask: (key: string, input: UpdateTaskInput) => request('PATCH', task(key), taskDetailSchema, input),
+    addComment: (key: string, input: MessageInput) =>
+      request('POST', `${task(key)}/comments`, taskDetailSchema, input),
+
+    saveSolution: (key: string, input: SaveSolutionInput) =>
+      request('PUT', `${task(key)}/solution`, taskDetailSchema, input),
+    submit: (key: string, input: AtVersionInput) => request('POST', `${task(key)}/submit`, taskDetailSchema, input),
+    withdraw: (key: string) => request('POST', `${task(key)}/withdraw`, taskDetailSchema),
+    approve: (key: string, input: AtVersionInput) => request('POST', `${task(key)}/approve`, taskDetailSchema, input),
+    requestChanges: (key: string, input: RequestChangesInput) =>
+      request('POST', `${task(key)}/request-changes`, taskDetailSchema, input),
+    revoke: (key: string) => request('POST', `${task(key)}/revoke`, taskDetailSchema),
+    start: (key: string) => request('POST', `${task(key)}/start`, taskDetailSchema),
+    finish: (key: string) => request('POST', `${task(key)}/finish`, taskDetailSchema),
+
+    addNote: (key: string, input: CreateNoteInput) => request('POST', `${task(key)}/notes`, taskDetailSchema, input),
+    replyToNote: (id: string, input: MessageInput) => request('POST', `${note(id)}/replies`, taskDetailSchema, input),
+    resolveNote: (id: string) => request('POST', `${note(id)}/resolve`, taskDetailSchema),
+    applyNote: (id: string, input: AtVersionInput) => request('POST', `${note(id)}/apply`, taskDetailSchema, input),
+  };
+}
+export type Client = ReturnType<typeof createClient>;

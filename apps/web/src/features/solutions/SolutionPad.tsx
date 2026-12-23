@@ -1,0 +1,71 @@
+import { sectionTypeLabels, type NoteKind, type TaskDetail } from '@precode/contracts';
+import { Button, EmptyState } from '@precode/ui';
+import { useState } from 'react';
+import { NoteForm } from './Notes.tsx';
+import { OrphanedNotes, PadFrame, SectionNotes, SectionTag } from './PadFrame.tsx';
+import { SectionView } from './SectionView.tsx';
+import { SolutionEditor } from './SolutionEditor.tsx';
+
+/** The solution, pinned to the top of the task: an editor for its author, a review copy for everyone else. */
+export function SolutionPad({ task }: { task: TaskDetail }) {
+  return task.can.editSolution ? <SolutionEditor task={task} /> : <SolutionReader task={task} />;
+}
+
+function SolutionReader({ task }: { task: TaskDetail }) {
+  const [writing, setWriting] = useState<{ sectionId: string; kind: NoteKind } | null>(null);
+  return (
+    <PadFrame task={task}>
+      {!task.sections.length && (
+        <EmptyState title={`Waiting for ${task.assignee.name} to write a solution`}>
+          Solutions are made of sections: text, checklists, callouts, code and diagrams.
+        </EmptyState>
+      )}
+      {task.sections.map((section) => (
+        <section key={section.id} className="sec" aria-label={section.title || sectionTypeLabels[section.type]}>
+          <div className="sec__main">
+            <div className="sec__head">
+              <h3 className="sec__title">{section.title || sectionTypeLabels[section.type]}</h3>
+              <SectionTag section={section} notes={task.notes} />
+              <span className="pc-spacer" />
+              {task.can.addNotes && (
+                <span className="sec__review">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="question"
+                    onClick={() => setWriting({ sectionId: section.id, kind: 'question' })}
+                  >
+                    Question
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="suggest"
+                    onClick={() => setWriting({ sectionId: section.id, kind: 'suggestion' })}
+                  >
+                    Suggest
+                  </Button>
+                </span>
+              )}
+            </div>
+            <div className="sec__body">
+              <SectionView section={section} />
+            </div>
+            <SectionNotes task={task} sectionId={section.id}>
+              {task.can.addNotes && writing?.sectionId === section.id && (
+                <NoteForm
+                  key={writing.kind}
+                  task={task}
+                  section={section}
+                  kind={writing.kind}
+                  onClose={() => setWriting(null)}
+                />
+              )}
+            </SectionNotes>
+          </div>
+        </section>
+      ))}
+      <OrphanedNotes task={task} sections={task.sections} />
+    </PadFrame>
+  );
+}
