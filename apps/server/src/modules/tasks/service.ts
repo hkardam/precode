@@ -12,6 +12,7 @@ import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
 import { comments, projects, tasks } from '../../db/schema.ts';
 import { forbidden, invalid } from '../../lib/errors.ts';
+import { queueComment } from '../notices/outbox.ts';
 import { assertCan } from './guards.ts';
 import { canReviewRole, canWorkRole, type Actor } from './policy.ts';
 import { findTasks, findUser, getTask, lockTask, numberFrom, record } from './repository.ts';
@@ -107,7 +108,11 @@ export function addComment(
   return db.transaction(async (tx) => {
     const task = await lockTask(tx, numberFrom(key));
     assertCan(task, actor, 'comment', 'comment on this task');
-    await tx.insert(comments).values({ taskNumber: task.number, authorId: actor.id, text });
+    const [comment] = await tx
+      .insert(comments)
+      .values({ taskNumber: task.number, authorId: actor.id, text })
+      .returning({ id: comments.id });
+    if (comment) await queueComment(tx, comment.id);
     return getTask(tx, actor, task.number);
   });
 }

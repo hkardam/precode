@@ -1,0 +1,273 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { createSection, type Section } from '@cadence/contracts';
+import { outbox, slackChannels, tasks } from '../src/db/schema.ts';
+import { deliverNext } from '../src/modules/notices/delivery.ts';
+import { createSlack } from '../src/modules/slack/index.ts';
+import { startFakeSlack } from './fake-slack.ts';
+import { startTestApp } from './harness.ts';
+
+let t: Awaited<ReturnType<typeof startTestApp>>;
+let slack: ReturnType<typeof startFakeSlack>;
+let bot: ReturnType<typeof createSlack>;
+let project: Awaited<ReturnType<typeof t.addProject>>;
+let neha: Awaited<ReturnType<typeof member>>;
+let aarav: Awaited<ReturnType<typeof member>>;
+const errors: unknown[] = [];
+const webOrigin = 'https://cadence.example';
+
+async function member(name: string, role: 'lead' | 'developer') {
+  const user = await t.addUser(name, role);
+  slack.users.set(`U${name}`, { email: user.email });
+  return { ...user, slackId: `U${name}` };
+}
+
+beforeAll(async () => {
+  t = await startTestApp('slack');
+  slack = startFakeSlack();
+  neha = await member('Neha', 'lead');
+  aarav = await member('Aarav', 'developer');
+  project = await t.addProject();
+  bot = createSlack({
+    db: t.db,
+    webOrigin,
+    botToken: 'xoxb-test',
+    appToken: 'xapp-test',
+    apiUrl: slack.apiUrl,
+    logError: (error) => errors.push(error),
+  });
+  await bot.start();
+});
+afterEach(async () => {
+  await t.db.delete(outbox);
+  slack.calls.length = 0;
+  slack.failures.clear();
+  expect(errors.splice(0)).toEqual([]);
+});
+afterAll(async () => {
+  await bot.stop();
+  slack.stop();
+  await t.stop();
+});
+
+const text = (body: string): Section => ({ ...createSection('text'), title: 'Approach', body }) as Section;
+const deliver = async () => {
+  while (await deliverNext(t.db, [bot.messenger], (error) => errors.push(error)));
+};
+const buttons = (message: Record<string, any>): Record<string, any>[] =>
+  message.blocks.filter((b: any) => b.type === 'actions').flatMap((b: any) => b.elements);
+const button = (message: Record<string, any>, id: string) => buttons(message).find((b) => b.action_id === id);
+
+async function submitted(title = 'Delivery OTP', body = 'Send a code.') {
+  const task = await neha.api.createTask({
+    title,
+    projectId: project.id,
+    assigneeId: aarav.id,
+    reviewerId: neha.id,
+  });
+  const saved = await aarav.api.saveSolution(task.key, { version: task.version, sections: [text(body)] });
+  await t.db.delete(outbox);
+  return aarav.api.submit(task.key, { version: saved.version });
+}
+
+describe('reviewing', () => {
+  test('a submitted solution reaches the reviewer, who approves it from the message', async () => {
+    await t.db.insert(slackChannels).values({ projectId: project.id, channelId: 'CPROJECT' });
+    const task = await submitted('Approve <!channel> me');
+    await deliver();
+
+    const request = await slack.next('chat.postMessage');
+    expect(request.channel).toBe('UNeha');
+    expect(request.text).toContain('Aarav submitted a solution');
+    expect(JSON.stringify(request)).toContain('Send a code.');
+    expect(JSON.stringify(request)).not.toContain('<!channel>');
+    expect(button(request, 'open')?.url).toBe(`${webOrigin}/tasks/${task.key}`);
+
+    await slack.press('UNeha', 'approve', button(request, 'approve')!.value);
+    const updated = await slack.next('reply');
+    expect(updated).toMatchObject({ replace_original: true, text: 'You approved this solution.' });
+    expect(buttons(updated).map((b) => b.action_id)).toEqual(['open']);
+    expect((await neha.api.task(task.key)).approvedBy?.name).toBe('Neha');
+
+    await deliver();
+    expect((await slack.next('chat.postMessage')).channel).toBe('CPROJECT');
+    expect(await slack.next('chat.postMessage')).toMatchObject({ channel: 'UAarav' });
+    await t.db.delete(slackChannels);
+  });
+
+  test('approving an outdated message shows the new text instead', async () => {
+    const task = await submitted();
+    const old = JSON.stringify({ key: task.key, version: task.version });
+    await aarav.api.withdraw(task.key);
+    const saved = await aarav.api.saveSolution(task.key, { version: task.version, sections: [text('Now by email.')] });
+    await aarav.api.submit(task.key, { version: saved.version });
+
+    await slack.press('UNeha', 'approve', old);
+    const card = await slack.next('reply');
+    expect(card).toMatchObject({ replace_original: false, response_type: 'ephemeral' });
+    expect(JSON.stringify(card)).toContain('Now by email.');
+    expect((await neha.api.task(task.key)).status).toBe('submitted');
+
+    await slack.press('UNeha', 'approve', button(card, 'approve')!.value);
+    expect((await slack.next('reply')).text).toBe('You approved this solution.');
+  });
+
+  test('requesting changes asks why, and tells the author', async () => {
+    const task = await submitted();
+    await slack.press('UNeha', 'request_changes', JSON.stringify({ key: task.key, version: task.version }));
+    const { view } = await slack.next('views.open');
+
+    expect(await slack.submit('UNeha', view, { text: '   ' })).toMatchObject({ response_action: 'errors' });
+    expect(await slack.submit('UNeha', view, { text: 'Cap the retries, @aarav' })).toEqual({});
+    expect(await slack.next('reply')).toMatchObject({ replace_original: true, text: 'You requested changes.' });
+    expect((await neha.api.task(task.key)).comments.at(-1)?.text).toBe('Cap the retries, @aarav');
+
+    await deliver();
+    const told = slack.calls.filter((call) => call.method === 'chat.postMessage');
+    expect(told).toHaveLength(1);
+    expect(told[0]?.body.channel).toBe('UAarav');
+    expect(JSON.stringify(told[0]?.body)).toContain('> Cap the retries, @aarav');
+  });
+
+  test('only people who may review get the buttons, and pressing one anyway is refused', async () => {
+    const task = await submitted();
+    await slack.command('UAarav', `review ${task.key.toLowerCase()}`);
+    expect(buttons(await slack.next('reply')).map((b) => b.action_id)).toEqual(['open']);
+    await slack.press('UAarav', 'approve', JSON.stringify({ key: task.key, version: task.version }));
+    expect((await slack.next('reply')).text).toContain('permission');
+    expect((await neha.api.task(task.key)).status).toBe('submitted');
+  });
+
+  test('a solution too long to show in full cannot be approved from Slack', async () => {
+    const task = await submitted('Long', 'x'.repeat(9500));
+    await slack.command('UNeha', `approve ${task.key}`);
+    const card = await slack.next('reply');
+    expect(buttons(card).map((b) => b.action_id)).toEqual(['open']);
+    expect(JSON.stringify(card)).toContain('too long for Slack');
+  });
+});
+
+describe('commands', () => {
+  test('list tasks for the person who asked, only to them', async () => {
+    const task = await submitted('Listed');
+    await slack.command('UNeha', 'tasks');
+    const reply = await slack.next('reply');
+    expect(reply.response_type).toBe('ephemeral');
+    expect(JSON.stringify(reply)).toContain(`|${task.key}> *Listed*`);
+    await slack.command('UNeha', 'what?');
+    expect((await slack.next('reply')).text).toContain('/cadence ready');
+    await slack.command('UNeha', 'review CAD-99999');
+    expect((await slack.next('reply')).text).toBe('Task not found.');
+  });
+
+  test('refuse people without an account, from another workspace, or with an unconfirmed email', async () => {
+    slack.users.set('UStranger', { email: 'stranger@example.test' });
+    slack.users.set('UOther', { email: neha.email, team: 'T2' });
+    slack.users.set('UUnconfirmed', { email: neha.email, confirmed: false });
+    for (const user of ['UStranger', 'UOther', 'UUnconfirmed']) {
+      await slack.command(user, 'tasks');
+      expect((await slack.next('reply')).text).toContain('No Cadence account');
+    }
+    for (const user of ['UOther', 'UUnconfirmed']) slack.users.delete(user);
+  });
+
+  test('create a task from a dialog', async () => {
+    await t.db.insert(slackChannels).values({ projectId: project.id, channelId: 'CNEW' });
+    await slack.command('UNeha', 'new "Refund tracker"', 'CNEW');
+    const { view } = await slack.next('views.open');
+    const input = (id: string) => view.blocks.find((b: any) => b.block_id === id).element;
+    expect(input('title').initial_value).toBe('Refund tracker');
+    expect(input('projectId').initial_option.value).toBe(project.id);
+    expect(input('reviewerId').options.map((o: any) => o.text.text)).toEqual(['Neha']);
+
+    const answers = { title: 'Refund tracker', description: null, projectId: project.id, dueOn: null };
+    const same = await slack.submit('UNeha', view, { ...answers, assigneeId: neha.id, reviewerId: neha.id });
+    expect(same?.errors.reviewerId).toContain('someone other than the assignee');
+    await slack.submit('UNeha', view, { ...answers, assigneeId: aarav.id, reviewerId: neha.id });
+    expect((await slack.next('reply')).text).toBe('Created, and assigned to Aarav.');
+    expect((await aarav.api.tasks({ search: 'Refund tracker' }))[0]?.creator.name).toBe('Neha');
+    await t.db.delete(slackChannels);
+  });
+
+  test('link a project to a channel, once the bot can post there', async () => {
+    await slack.command('UAarav', 'link delivery tracker');
+    expect((await slack.next('reply')).text).toContain('Only admins and leads');
+    await slack.command('UNeha', 'link nope');
+    expect((await slack.next('reply')).text).toContain('Projects: Delivery Tracker');
+    slack.failures.set('chat.postMessage', () => 'not_in_channel');
+    await slack.command('UNeha', 'link delivery tracker');
+    expect((await slack.next('reply')).text).toContain('/invite @Cadence');
+    expect(await t.db.select().from(slackChannels)).toEqual([]);
+
+    slack.failures.clear();
+    slack.calls.length = 0;
+    await slack.command('UNeha', 'link delivery tracker');
+    expect((await slack.next('chat.postMessage')).text).toContain('Delivery Tracker');
+    await Bun.sleep(50);
+    expect(await t.db.select().from(slackChannels)).toMatchObject([{ projectId: project.id, channelId: 'C1' }]);
+    await slack.command('UNeha', 'unlink');
+    expect((await slack.next('reply')).text).toContain('Updates for Delivery Tracker');
+  });
+});
+
+describe('delivery', () => {
+  const due = () => t.db.update(outbox).set({ availableAt: new Date() });
+
+  test('tries again after a failure, without repeating what arrived', async () => {
+    await t.db.insert(slackChannels).values({ projectId: project.id, channelId: 'CPROJECT' });
+    const task = await submitted();
+    await t.db.delete(outbox);
+    await neha.api.approve(task.key, { version: task.version });
+
+    slack.failures.set('chat.postMessage', (body) => (body.channel === 'UAarav' ? 'internal_error' : undefined));
+    await deliver();
+    expect(errors.splice(0)).toHaveLength(1);
+    expect(await t.db.select().from(outbox)).toMatchObject([{ attempts: 1, sentTo: [`slack:project:${project.id}`] }]);
+
+    slack.failures.clear();
+    slack.calls.length = 0;
+    await due();
+    await deliver();
+    expect(slack.calls.filter((c) => c.method === 'chat.postMessage').map((c) => c.body.channel)).toEqual(['UAarav']);
+    expect(await t.db.select().from(outbox)).toEqual([]);
+    await t.db.delete(slackChannels);
+  });
+
+  test('says nothing about a solution that was withdrawn, or an event from days ago', async () => {
+    const task = await submitted();
+    await aarav.api.withdraw(task.key);
+    expect(await t.db.select().from(outbox)).toHaveLength(1);
+    await deliver();
+
+    await submitted();
+    await t.db.update(outbox).set({ createdAt: new Date(Date.now() - 2 * 24 * 60 * 60_000) });
+    await deliver();
+    expect(slack.calls).toEqual([]);
+    expect(await t.db.select().from(outbox)).toEqual([]);
+  });
+
+  test('gives up on a message that can never arrive', async () => {
+    await submitted();
+    slack.failures.set('chat.postMessage', () => 'user_disabled');
+    await deliver();
+    expect(String(errors.splice(0)[0])).toContain('user_disabled');
+    expect(await t.db.select().from(outbox)).toEqual([]);
+  });
+
+  test('tells people who are mentioned, but not the writer', async () => {
+    const task = await submitted();
+    await t.db.delete(outbox);
+    await aarav.api.addComment(task.key, { text: '@neha @aarav please look' });
+    await deliver();
+    expect((await slack.next('chat.postMessage')).channel).toBe('UNeha');
+    expect(slack.calls.filter((c) => c.method === 'chat.postMessage')).toEqual([]);
+  });
+
+  test('a change that is rolled back queues nothing', async () => {
+    const before = await t.db.select().from(tasks);
+    await neha.api
+      .createTask({ title: 'No', projectId: project.id, assigneeId: neha.id, reviewerId: neha.id })
+      .catch(() => {});
+    expect(await t.db.select().from(tasks)).toHaveLength(before.length);
+    expect(await t.db.select().from(outbox)).toEqual([]);
+  });
+});

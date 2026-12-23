@@ -13,6 +13,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../../db/client.ts';
 import { activity, comments, noteReplies, notes, projects, tasks, users } from '../../db/schema.ts';
 import { notFound } from '../../lib/errors.ts';
+import { queueActivity } from '../notices/outbox.ts';
 import { permissionsFor, type Actor } from './policy.ts';
 
 export type TaskRow = typeof tasks.$inferSelect;
@@ -39,7 +40,11 @@ export async function record(
   kind: Activity['kind'],
   detail: string | null = null,
 ): Promise<void> {
-  await tx.insert(activity).values({ taskNumber, actorId: actor.id, kind, detail });
+  const [entry] = await tx
+    .insert(activity)
+    .values({ taskNumber, actorId: actor.id, kind, detail })
+    .returning({ id: activity.id });
+  if (entry) await queueActivity(tx, entry.id, kind);
 }
 
 const creator = alias(users, 'creator');

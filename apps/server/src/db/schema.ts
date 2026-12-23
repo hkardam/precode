@@ -90,6 +90,15 @@ export const projects = pgTable('projects', {
   createdAt: createdAt(),
 });
 
+/** The Slack channel that hears about a project. */
+export const slackChannels = pgTable('slack_channels', {
+  projectId: uuid()
+    .primaryKey()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  channelId: text().notNull(),
+  createdAt: createdAt(),
+});
+
 export const tasks = pgTable(
   'tasks',
   {
@@ -203,4 +212,20 @@ export const activity = pgTable(
     createdAt: at().notNull().default(sql`clock_timestamp()`),
   },
   (t) => [index().on(t.taskNumber), index().on(t.createdAt)],
+);
+
+/** Events waiting to be sent to chat. Rows are deleted once everyone has been told. */
+export const outbox = pgTable(
+  'outbox',
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    activityId: uuid().references(() => activity.id, { onDelete: 'cascade' }),
+    commentId: uuid().references(() => comments.id, { onDelete: 'cascade' }),
+    /** Who already got the message, so a retry skips them. */
+    sentTo: text().array().notNull().default([]),
+    attempts: integer().notNull().default(0),
+    availableAt: at().notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.availableAt), check('one_source', sql`num_nonnulls(${t.activityId}, ${t.commentId}) = 1`)],
 );
