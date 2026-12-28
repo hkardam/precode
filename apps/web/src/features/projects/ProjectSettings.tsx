@@ -165,7 +165,7 @@ function DangerCard({ project }: { project: Project }) {
     await api.deleteProject(project.id, { confirmName });
     showToast(`Deleted ${project.name}.`);
     await navigate('/projects');
-    for (const queryKey of [['documents', project.id], ['members', project.id], ['integrations', project.id], ['activity', project.id]]) {
+    for (const queryKey of [['documents', project.id], ['boards'], ['members', project.id], ['integrations', project.id], ['activity', project.id]]) {
       client.removeQueries({ queryKey });
     }
     client.setQueryData(queries.projects().queryKey, (all) => all?.filter(({ id }) => id !== project.id));
@@ -183,7 +183,7 @@ function DangerCard({ project }: { project: Project }) {
         <li className="pc-list__row person">
           <div className="pc-list__main">
             <div className="body-strong">Remove all issues</div>
-            <div className="small pc-muted">Starts the project over. People, documents, settings and integrations stay.</div>
+            <div className="small pc-muted">Starts the project over. People, documents, whiteboards, settings and integrations stay.</div>
           </div>
           <Button variant="danger" disabled={!total} onClick={() => setAsking('tasks')}>
             Remove all issues
@@ -218,7 +218,7 @@ function DangerCard({ project }: { project: Project }) {
           onConfirm={removeProject}
           onClose={() => setAsking(null)}
         >
-          This permanently deletes the project, {plural(total, 'issue')}, all documents, and its integrations for everyone. Your repos and
+          This permanently deletes the project, {plural(total, 'issue')}, all documents and whiteboards, and its integrations for everyone. Your repos and
           connected services are not touched.
         </ConfirmDialog>
       )}

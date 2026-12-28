@@ -1,6 +1,8 @@
 import { createBrowserRouter } from 'react-router';
 import { SignInPage } from '../features/auth/SignInPage.tsx';
 import { SignUpPage } from '../features/auth/SignUpPage.tsx';
+import { BoardPage } from '../features/boards/BoardPage.tsx';
+import { BoardsPage, ProjectBoards } from '../features/boards/BoardsPage.tsx';
 import { DashboardPage } from '../features/dashboard/DashboardPage.tsx';
 import { DocumentPage } from '../features/documents/DocumentPage.tsx';
 import { DocumentsPage } from '../features/documents/DocumentsPage.tsx';
@@ -31,6 +33,8 @@ export const router = createBrowserRouter([
           { path: '/', element: <DashboardPage /> },
           { path: '/tasks', element: <TasksPage /> },
           { path: '/tasks/:key', element: <TaskPage /> },
+          { path: '/boards', element: <BoardsPage /> },
+          { path: '/boards/:id', element: <BoardPage /> },
           { path: '/projects', element: <ProjectsPage /> },
           {
             path: '/projects/:id',
@@ -38,6 +42,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <ProjectOverview /> },
               { path: 'issues', element: <ProjectIssues /> },
+              { path: 'boards', element: <ProjectBoards /> },
               { path: 'activity', element: <ProjectActivity /> },
               { path: 'cadence', element: <ProjectCadence /> },
               { path: 'cadence/documents', element: <DocumentsPage /> },

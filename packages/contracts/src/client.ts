@@ -1,5 +1,13 @@
 import { z } from 'zod';
 import {
+  boardFileSchema,
+  boardSchema,
+  projectBoardsSchema,
+  type BoardFile,
+  type CreateBoardInput,
+  type UpdateBoardInput,
+} from './boards.ts';
+import {
   documentDetailSchema,
   documentTreeSchema,
   documentVersionDetailSchema,
@@ -110,6 +118,8 @@ export function createClient({
   const project = (id: string) => `/projects/${encodeURIComponent(id)}`;
   const document = (projectId: string, id: string) => `${project(projectId)}/documents/${encodeURIComponent(id)}`;
   const folder = (projectId: string, id: string) => `${project(projectId)}/folders/${encodeURIComponent(id)}`;
+  const board = (id: string) => `/boards/${encodeURIComponent(id)}`;
+  const boardFile = (id: string, fileId: string) => `${board(id)}/files/${encodeURIComponent(fileId)}`;
   const search = (values: Record<string, string | undefined>) => {
     const query = new URLSearchParams(
       Object.entries(values).filter((entry): entry is [string, string] => Boolean(entry[1])),
@@ -161,6 +171,17 @@ export function createClient({
       request('DELETE', `${project(projectId)}/trackers/${encodeURIComponent(id)}`, integrationsSchema),
     importIssues: (projectId: string, trackerId: string, input: ImportIssuesInput) =>
       request('POST', `${project(projectId)}/trackers/${encodeURIComponent(trackerId)}/import`, importResultSchema, input),
+
+    boards: () => request('GET', '/boards', z.array(boardSchema)),
+    projectBoards: (projectId: string) => request('GET', `${project(projectId)}/boards`, projectBoardsSchema),
+    createBoard: (projectId: string, input: CreateBoardInput) =>
+      request('POST', `${project(projectId)}/boards`, boardSchema, input),
+    board: (id: string) => request('GET', board(id), boardSchema),
+    updateBoard: (id: string, input: UpdateBoardInput) => request('PATCH', board(id), boardSchema, input),
+    deleteBoard: (id: string) => request<void>('DELETE', board(id), null),
+    boardFile: (id: string, fileId: string) => request('GET', boardFile(id, fileId), boardFileSchema),
+    saveBoardFile: (id: string, fileId: string, file: BoardFile) =>
+      request<void>('PUT', boardFile(id, fileId), null, file),
 
     documents: (projectId: string) => request('GET', `${project(projectId)}/documents`, documentTreeSchema),
     document: (projectId: string, id: string) => request('GET', document(projectId, id), documentDetailSchema),

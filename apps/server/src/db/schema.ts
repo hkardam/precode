@@ -274,6 +274,41 @@ export const documentVersions = pgTable(
   (t) => [primaryKey({ columns: [t.documentId, t.version] })],
 );
 
+/** Whiteboards. */
+export const boards = pgTable(
+  'boards',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    /** A JSON array of Excalidraw shapes. Not jsonb, which refuses some text that people can type. */
+    elements: text().notNull().default('[]'),
+    createdById: uuid()
+      .notNull()
+      .references(() => users.id),
+    updatedAt: at().notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.projectId)],
+);
+
+/** Pictures on a whiteboard. Excalidraw names them after their content, so they never change. */
+export const boardFiles = pgTable(
+  'board_files',
+  {
+    boardId: uuid()
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    fileId: text().notNull(),
+    mimeType: text().notNull(),
+    dataUrl: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.boardId, t.fileId] })],
+);
+
 export const tasks = pgTable(
   'tasks',
   {

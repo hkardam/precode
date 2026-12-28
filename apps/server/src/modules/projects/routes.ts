@@ -7,11 +7,12 @@ import {
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.ts';
 import { projectIdFrom, readBody, type AppEnv } from '../../lib/http.ts';
+import type { LiveBoards } from '../boards/live.ts';
 import { findProjectActivity } from '../tasks/repository.ts';
 import { projectOf } from './access.ts';
 import { createProject, deleteProject, listProjects, removeAllTasks, updateProject } from './service.ts';
 
-export function projectRoutes(db: Db) {
+export function projectRoutes(db: Db, { live }: { live: LiveBoards }) {
   return new Hono<AppEnv>()
     .get('/', async (c) => c.json(await listProjects(db, c.var.actor)))
     .post('/', async (c) => c.json(await createProject(db, c.var.actor, await readBody(c, createProjectSchema)), 201))
@@ -21,6 +22,7 @@ export function projectRoutes(db: Db) {
     })
     .delete('/:projectId', async (c) => {
       await deleteProject(db, c.var.actor, projectIdFrom(c), await readBody(c, confirmProjectSchema));
+      await live.recheck((connection) => connection.projectId === projectIdFrom(c));
       return c.body(null, 204);
     })
     .delete('/:projectId/tasks', async (c) => {

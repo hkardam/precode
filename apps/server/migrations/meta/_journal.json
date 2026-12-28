@@ -57,6 +57,13 @@
       "when": 1798445191377,
       "tag": "0007_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798450644199,
+      "tag": "0008_boards",
+      "breakpoints": true
     }
   ]
 }

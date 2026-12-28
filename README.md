@@ -117,6 +117,16 @@ Each project keeps documents under **Cadence → Documents**: text, Markdown, JS
 - Every save is a new version. **History** compares them and puts an old one back. When two people edit at once, the second to save compares both texts first.
 - A preview of HTML, CSS or JavaScript uses the other files of its folder, by name. It runs in a sandboxed frame that can't reach the session or anything in Cadence, and scripts only run after **Run scripts**. Keep it that way: never give that frame `allow-same-origin`, and never serve a document as a page from the server.
 
+## Whiteboards
+
+Each project has a **Whiteboards** tab, and **Whiteboards** in the main menu lists every board you can open. Everyone on a board sees the others' changes, pointers and names as they happen. Guests watch, everyone else in the project can draw, and only the creator or a maintainer can delete a board. **Export image** makes a PNG or SVG of the whole board or of what is selected.
+
+- The canvas is [Excalidraw](https://github.com/excalidraw/excalidraw), which is open source (MIT). Its fonts are served from our own address (`apps/web/vite.config.ts`).
+- Browsers connect to `/api/boards/:id/live` with a WebSocket, so a reverse proxy in front of the API has to pass those on. In development they go straight to port 4100, because Vite's proxy doesn't pass them on when it runs on Bun.
+- Changes are merged shape by shape, and saved about every two seconds. When two people change the same shape at once, one of the changes wins. Work done without a connection is sent after reconnecting, as long as the page stays open.
+- Open boards are merged in memory (`apps/server/src/modules/boards/live.ts`), so run one API server. Several would need a way to pass changes between them.
+- A board holds up to 8 MB of shapes and 50 MB of pictures, each picture up to 4 MB.
+
 ## The task page
 
 **View** at the top of a task sets how it looks: the status and its buttons pinned to the top, a split view with everything the review raised next to the solution, and whether the change log is shown. The choices are kept in the browser, like the theme.
@@ -160,6 +170,7 @@ Local development needs no configuration. To change a port or the database, copy
 
 1. Email: verifying addresses, resetting passwords and sending invitations
 2. Comparing the code in a merge request with the approved solution, as part of `cadence check`
-3. The rest of a project's **Cadence** tab: turning the solution and approval steps on or off, and tags
-4. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
-5. `apps/desktop`, in Electron
+3. Opening a whiteboard to people outside its project, with a link or an invitation
+4. The rest of a project's **Cadence** tab: turning the solution and approval steps on or off, and tags
+5. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
+6. `apps/desktop`, in Electron

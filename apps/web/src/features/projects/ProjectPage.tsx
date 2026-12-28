@@ -48,6 +48,7 @@ function ProjectDetails({ project }: { project: Project }) {
   const tabs = [
     { to: '', label: 'Overview' },
     { to: 'issues', label: 'Issues', count: open },
+    { to: 'boards', label: 'Whiteboards' },
     { to: 'activity', label: 'Activity' },
     { to: 'cadence', label: 'Cadence', mark: '⭐' },
     ...(project.can.manage

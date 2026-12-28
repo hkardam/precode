@@ -1,3 +1,4 @@
+import { maxDataUrlLength } from '@cadence/contracts';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
@@ -8,6 +9,8 @@ import { AppError, notFound } from './lib/errors.ts';
 import type { AppEnv } from './lib/http.ts';
 import { authRoutes, requireActor } from './modules/auth/routes.ts';
 import { tokenRoutes } from './modules/auth/token-routes.ts';
+import type { LiveBoards } from './modules/boards/live.ts';
+import { boardRoutes, projectBoardRoutes } from './modules/boards/routes.ts';
 import { checkRoutes } from './modules/checks/routes.ts';
 import { dashboardRoutes } from './modules/dashboard/routes.ts';
 import { documentRoutes } from './modules/documents/routes.ts';
@@ -20,11 +23,14 @@ import { commentRoutes, taskRoutes } from './modules/tasks/routes.ts';
 export interface AppOptions {
   db: Db;
   webOrigin: string;
+  live: LiveBoards;
   integrations: IntegrationOptions;
   logError?: (error: unknown) => void;
 }
 
-export function createApp({ db, webOrigin, integrations, logError = console.error }: AppOptions) {
+const isPicturePath = (path: string) => /^\/api\/boards\/[^/]+\/files\//.test(path);
+
+export function createApp({ db, webOrigin, live, integrations, logError = console.error }: AppOptions) {
   const app = new Hono<AppEnv>().basePath('/api');
 
   app.use(secureHeaders());
@@ -37,10 +43,12 @@ export function createApp({ db, webOrigin, integrations, logError = console.erro
     }
     await next();
   });
-  app.use(bodyLimit({ maxSize: 2 * 1024 * 1024 }));
+  const pictureLimit = bodyLimit({ maxSize: maxDataUrlLength + 1000 });
+  const usualLimit = bodyLimit({ maxSize: 2 * 1024 * 1024 });
+  app.use((c, next) => (isPicturePath(c.req.path) ? pictureLimit(c, next) : usualLimit(c, next)));
 
   app.get('/health', (c) => c.json({ ok: true }));
-  app.route('/auth', authRoutes(db, { secureCookie: webOrigin.startsWith('https:') }));
+  app.route('/auth', authRoutes(db, { secureCookie: webOrigin.startsWith('https:'), live }));
 
   app.route('/checks', checkRoutes(db));
   app.route('/invites', inviteRoutes(db));
@@ -49,10 +57,12 @@ export function createApp({ db, webOrigin, integrations, logError = console.erro
   app.use(requireActor(db));
   app.route('/tokens', tokenRoutes(db));
   app.route('/dashboard', dashboardRoutes(db));
-  app.route('/projects', projectRoutes(db));
-  app.route('/projects/:projectId', memberRoutes(db, { webOrigin }));
+  app.route('/projects', projectRoutes(db, { live }));
+  app.route('/projects/:projectId', memberRoutes(db, { webOrigin, live }));
   app.route('/projects/:projectId', integrationRoutes(db, integrations));
   app.route('/projects/:projectId', documentRoutes(db));
+  app.route('/projects/:projectId', projectBoardRoutes(db));
+  app.route('/boards', boardRoutes(db, { webOrigin, live }));
   app.route('/google', googleRoutes(db, integrations, { webOrigin, logError }));
   app.route('/tasks', taskRoutes(db));
   app.route('/tasks', solutionRoutes(db));
@@ -73,7 +83,7 @@ export function createApp({ db, webOrigin, integrations, logError = console.erro
       return reply(400, 'invalid', `${field ? `${field}: ` : ''}${issue?.message ?? 'Invalid request'}`);
     }
     if (error instanceof HTTPException) {
-      if (error.status === 413) return reply(413, 'too_large', 'That is too large to save. The limit is 2 MB.');
+      if (error.status === 413) return reply(413, 'too_large', `That is too large to save. The limit is ${isPicturePath(c.req.path) ? 4 : 2} MB.`);
       return reply(400, 'invalid', error.message || 'Invalid request');
     }
     logError(error);

@@ -3,6 +3,7 @@ import { config } from './config.ts';
 import { connect } from './db/client.ts';
 import { sendOut } from './lib/outbound.ts';
 import { createSealer } from './lib/seal.ts';
+import { createLiveBoards } from './modules/boards/live.ts';
 import { startCalendarSync } from './modules/integrations/calendar.ts';
 import { createChannelMessenger } from './modules/integrations/channels.ts';
 import { createGoogle } from './modules/integrations/google.ts';
@@ -17,12 +18,19 @@ const sealer = createSealer(config.secretKey);
 const google =
   config.google &&
   createGoogle({ ...config.google, redirectUri: `${webOrigin}${googleCallbackPath}`, send: sendOut });
+const live = createLiveBoards({ db });
 const app = createApp({
   db,
+  live,
   webOrigin,
   integrations: { sealer, send: sendOut, google, gitlabUrl, hasSlackApp: config.slack !== null },
 });
-const server = Bun.serve({ port: config.port, hostname: config.host, fetch: (request) => app.fetch(request) });
+const server = Bun.serve({
+  port: config.port,
+  hostname: config.host,
+  fetch: (request, server) => app.fetch(request, { server }),
+  websocket: live.websocket,
+});
 console.log(`API listening on ${server.url}`);
 
 const slack = config.slack && createSlack({ db, webOrigin, ...config.slack });
@@ -38,7 +46,10 @@ const calendarSync = startCalendarSync({ db, sealer, google, webOrigin });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {
-    await server.stop();
+    // Saves what is drawn. Browsers connect again by themselves.
+    await live.stop();
+    // Lets running requests finish. Limited, because Bun 1.3 never settles this once a WebSocket has been open.
+    await Promise.race([server.stop(), Bun.sleep(3000)]);
     await Promise.all([reminders.stop(), calendarSync.stop()]);
     await delivery.stop();
     await slack?.stop();

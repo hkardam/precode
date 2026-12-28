@@ -5,64 +5,20 @@ import {
   type DocumentSummary,
   type Folder,
 } from '@cadence/contracts';
-import { Button, Dialog, Field } from '@cadence/ui';
-import type { ReactNode } from 'react';
+import { Field } from '@cadence/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { api, messageOf, queries } from '../../lib/api.ts';
+import { api, queries } from '../../lib/api.ts';
+import { FormDialog, type FormDialogProps } from '../../lib/FormDialog.tsx';
 import { showToast } from '../../lib/toast.ts';
 import { folderChoices } from './tree.ts';
-import { storeDocument, useDocumentChange } from './useDocumentChange.ts';
+import { storeDocument } from './useDocumentChange.ts';
 
-interface FormDialogProps {
-  projectId: string;
-  title: string;
-  action: string;
-  isDangerous?: boolean;
-  onSubmit: (form: FormData) => Promise<void>;
-  onClose: () => void;
-  children: ReactNode;
-}
-
-function FormDialog({ projectId, title, action, isDangerous = false, onSubmit, onClose, children }: FormDialogProps) {
-  const change = useDocumentChange(projectId);
-  return (
-    <Dialog
-      title={title}
-      onClose={onClose}
-      actions={
-        <>
-          {change.isError && (
-            <p className="form-error" role="alert">
-              {messageOf(change.error)}
-            </p>
-          )}
-          <span className="pc-spacer" />
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form="document-form" variant={isDangerous ? 'danger' : 'primary'} disabled={change.isPending}>
-            {action}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id="document-form"
-        className="stack-sm"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          change.mutate(async () => {
-            await onSubmit(form);
-            onClose();
-          });
-        }}
-      >
-        {children}
-      </form>
-    </Dialog>
-  );
+/** Reads the list of documents again after every change. */
+function DocumentDialog({ projectId, ...props }: FormDialogProps & { projectId: string }) {
+  const client = useQueryClient();
+  const refresh = () => client.invalidateQueries({ queryKey: queries.documents(projectId).queryKey });
+  return <FormDialog {...props} onSettled={refresh} />;
 }
 
 const NameField = ({ defaultValue, placeholder }: { defaultValue?: string; placeholder?: string }) => (
@@ -90,7 +46,7 @@ export function NewDocumentDialog({ projectId, folderId, onClose }: Place) {
   const client = useQueryClient();
   const navigate = useNavigate();
   return (
-    <FormDialog
+    <DocumentDialog
       projectId={projectId}
       title="New document"
       action="Create document"
@@ -115,13 +71,13 @@ export function NewDocumentDialog({ projectId, folderId, onClose }: Place) {
           </select>
         </Field>
       </div>
-    </FormDialog>
+    </DocumentDialog>
   );
 }
 
 export function NewFolderDialog({ projectId, folderId, onClose }: Place) {
   return (
-    <FormDialog
+    <DocumentDialog
       projectId={projectId}
       title="New folder"
       action="Create folder"
@@ -131,13 +87,13 @@ export function NewFolderDialog({ projectId, folderId, onClose }: Place) {
       }}
     >
       <NameField placeholder="Specs" />
-    </FormDialog>
+    </DocumentDialog>
   );
 }
 
 export function RenameFolderDialog({ projectId, folder, onClose }: { projectId: string; folder: Folder; onClose: () => void }) {
   return (
-    <FormDialog
+    <DocumentDialog
       projectId={projectId}
       title={`Rename ${folder.name}`}
       action="Rename"
@@ -147,7 +103,7 @@ export function RenameFolderDialog({ projectId, folder, onClose }: { projectId: 
       }}
     >
       <NameField defaultValue={folder.name} />
-    </FormDialog>
+    </DocumentDialog>
   );
 }
 
@@ -165,7 +121,7 @@ export function MoveDocumentDialog({
 }: DocumentDialogProps & { folders: readonly Folder[] }) {
   const client = useQueryClient();
   return (
-    <FormDialog
+    <DocumentDialog
       projectId={projectId}
       title="Rename or move"
       action="Save"
@@ -186,7 +142,7 @@ export function MoveDocumentDialog({
           ))}
         </select>
       </Field>
-    </FormDialog>
+    </DocumentDialog>
   );
 }
 
@@ -198,7 +154,7 @@ export function DeleteDocumentDialog({
 }: DocumentDialogProps & { onDeleted?: () => void }) {
   const client = useQueryClient();
   return (
-    <FormDialog
+    <DocumentDialog
       projectId={projectId}
       title={`Delete ${document.name}?`}
       action="Delete document"
@@ -214,6 +170,6 @@ export function DeleteDocumentDialog({
       }}
     >
       <p>This deletes the document and all its earlier versions for everyone. It can’t be undone.</p>
-    </FormDialog>
+    </DocumentDialog>
   );
 }

@@ -2090,12 +2090,12 @@ h3.sec__title {
 @media (max-width: 760px) {
   .pc-nav {
     display: grid;
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(4, auto);
     gap: var(--space-1);
     overflow: visible;
   }
   .pc-nav__user {
-    grid-area: 1 / 2 / 2 / 4;
+    grid-area: 1 / 2 / 2 / 5;
     justify-content: flex-end;
   }
   .pc-nav__me > div {
@@ -2548,5 +2548,79 @@ h3.sec__title {
     max-height: 180px;
     border-right: 0;
     border-bottom: 1px solid var(--border);
+  }
+}
+
+/* Whiteboards. The canvas fills the window next to the navigation. */
+.pc-shell:has(.whiteboard) {
+  height: 100dvh;
+}
+
+.pc-main:has(.whiteboard) {
+  max-width: none;
+  min-height: 0;
+  padding: 0;
+  /* Excalidraw measures where it is once, which goes wrong while the page moves in. */
+  animation: none;
+}
+
+.whiteboard {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.whiteboard__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.whiteboard__name {
+  min-width: 0;
+}
+
+.whiteboard__name h1 {
+  font: 600 16px/22px var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
+.whiteboard__people {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.whiteboard__people li + li {
+  margin-left: -6px;
+}
+
+.whiteboard__canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.whiteboard__loading {
+  padding: var(--space-5);
+}
+
+/* People are in the header instead. A library would be lost on reload, because nothing stores it. */
+.whiteboard .excalidraw .UserList, .whiteboard .excalidraw .default-sidebar-trigger {
+  display: none;
+}
+
+/* Four pages only fit on one line of a phone without their icons. */
+@media (max-width: 480px) {
+  .pc-nav__item {
+    padding-inline: var(--space-1);
+  }
+  .pc-nav__item > svg {
+    display: none;
   }
 }

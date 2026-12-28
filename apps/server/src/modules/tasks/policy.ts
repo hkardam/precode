@@ -29,6 +29,12 @@ export const documentPermissions = (document: { createdById: string }, actor: Pr
   delete: canManageRole(actor.role) || (canWorkRole(actor.role) && actor.id === document.createdById),
 });
 
+export const boardPermissions = (board: { createdById: string }, actor: ProjectActor) => ({
+  draw: canWorkRole(actor.role),
+  rename: canWorkRole(actor.role),
+  delete: canManageRole(actor.role) || (canWorkRole(actor.role) && actor.id === board.createdById),
+});
+
 /** Every rule about who may do what, in one place. The web app, bots and CLI all go through this. */
 export function permissionsFor(task: TaskFacts, actor: ProjectActor): TaskPermissions {
   const isWorker = canWorkRole(actor.role);

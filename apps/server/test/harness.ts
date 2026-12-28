@@ -1,6 +1,7 @@
 import { createClient, type ProjectRole } from '@cadence/contracts';
 import type { Send } from '../src/lib/outbound.ts';
 import { createSealer } from '../src/lib/seal.ts';
+import { createLiveBoards } from '../src/modules/boards/live.ts';
 import { createGoogle } from '../src/modules/integrations/google.ts';
 import { googleCallbackPath } from '../src/modules/integrations/routes.ts';
 import postgres from 'postgres';
@@ -32,11 +33,14 @@ export async function startTestApp(name: string, send: Send = refuse) {
   const sealer = createSealer('a secret key that is only used in tests');
   const redirectUri = `${webOrigin}${googleCallbackPath}`;
   const google = createGoogle({ clientId: 'client', clientSecret: 'secret', redirectUri, send });
+  const logError = (error: unknown) => void errors.push(error);
+  const live = createLiveBoards({ db, logError });
   const app = createApp({
     db,
+    live,
     webOrigin,
     integrations: { sealer, send, google, gitlabUrl: 'https://gitlab.com', hasSlackApp: false },
-    logError: (error) => errors.push(error),
+    logError,
   });
   const passwordHash = await Bun.password.hash(password, { algorithm: 'argon2id', memoryCost: 1024, timeCost: 1 });
 
@@ -78,6 +82,7 @@ export async function startTestApp(name: string, send: Send = refuse) {
 
   return {
     app,
+    live,
     sealer,
     google,
     db,

@@ -41,6 +41,7 @@ const paths = {
   mention: '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a2.5 2.5 0 0 0 5 0v-1a9 9 0 1 0-3.5 7.1"/>',
   hash: '<path d="M9 4 7 20M17 4l-2 16M4 9h16M3.5 15h16"/>',
   document: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',
+  whiteboard: '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M7 13c2-5 4 2 6-2s3-2 4-1M9 17l-2 4M15 17l2 4"/>',
   folder: '<path d="M3 6h6l2 2h10v11H3z"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5M4 15v5h16v-5"/>',
   download: '<path d="M12 4v12M7 11l5 5 5-5M4 15v5h16v-5"/>',

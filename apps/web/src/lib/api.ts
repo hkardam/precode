@@ -59,6 +59,10 @@ export const queries = {
       initialPageParam: undefined as string | undefined,
       getNextPageParam: (page) => (page.hasMore ? page.entries.at(-1)?.id : undefined),
     }),
+  boards: () => queryOptions({ queryKey: ['boards'], queryFn: api.boards }),
+  projectBoards: (projectId: string) =>
+    queryOptions({ queryKey: ['boards', projectId], queryFn: () => api.projectBoards(projectId) }),
+  board: (id: string) => queryOptions({ queryKey: ['board', id], queryFn: () => api.board(id) }),
   documents: (projectId: string) =>
     queryOptions({ queryKey: ['documents', projectId], queryFn: () => api.documents(projectId) }),
   document: (projectId: string, id: string) =>

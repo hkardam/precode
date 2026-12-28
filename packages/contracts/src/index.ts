@@ -1,3 +1,4 @@
+export * from './boards.ts';
 export * from './client.ts';
 export * from './documents.ts';
 export * from './enums.ts';
