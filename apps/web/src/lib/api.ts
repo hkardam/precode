@@ -62,6 +62,10 @@ export const queries = {
   boards: () => queryOptions({ queryKey: ['boards'], queryFn: api.boards }),
   projectBoards: (projectId: string) =>
     queryOptions({ queryKey: ['boards', projectId], queryFn: () => api.projectBoards(projectId) }),
+  boardSharing: (id: string) =>
+    queryOptions({ queryKey: ['board-sharing', id], staleTime: 0, queryFn: () => api.boardSharing(id) }),
+  boardLink: (secret: string) =>
+    queryOptions({ queryKey: ['board-link', secret], queryFn: () => api.boardLink(secret) }),
   board: (id: string) => queryOptions({ queryKey: ['board', id], queryFn: () => api.board(id) }),
   documents: (projectId: string) =>
     queryOptions({ queryKey: ['documents', projectId], queryFn: () => api.documents(projectId) }),

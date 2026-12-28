@@ -1,7 +1,7 @@
 import { findMentionedIds, findMentions, plainText, type TaskDetail, type UserRef } from '@cadence/contracts';
 import { and, desc, eq, inArray, lte, or, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
-import { activity, comments, noteReplies, notes, outbox, projectMembers, projects, tasks, users } from '../../db/schema.ts';
+import { activity, boardInvites, boards, comments, noteReplies, notes, outbox, projectMembers, projects, tasks, users } from '../../db/schema.ts';
 import { AppError } from '../../lib/errors.ts';
 import { maySpeakUp } from '../integrations/bot.ts';
 import { reminderItems, type ReminderItem } from '../integrations/reminders.ts';
@@ -9,7 +9,7 @@ import type { Actor } from '../tasks/policy.ts';
 import { getTask } from '../tasks/repository.ts';
 
 /** One message to one person or to a project's channel. Each chat app decides how it looks. */
-export type Notice = TaskNotice | ReminderNotice;
+export type Notice = TaskNotice | ReminderNotice | BoardNotice;
 
 export interface TaskNotice {
   kind: 'assigned' | 'review' | 'changes_requested' | 'approved' | 'mentioned';
@@ -27,6 +27,14 @@ export interface ReminderNotice {
   to: { projectId: string };
   project: { id: string; name: string };
   items: ReminderItem[];
+}
+
+/** Someone asks a member of the project to come to a whiteboard. */
+export interface BoardNotice {
+  kind: 'board';
+  to: { person: Actor };
+  by: UserRef;
+  board: { id: string; name: string; projectName: string };
 }
 
 export const receiverKey = ({ to }: Notice) =>
@@ -80,6 +88,26 @@ async function findWriting(
   return found;
 }
 
+async function boardNotices(db: Db, inviteId: string): Promise<Notice[]> {
+  const [invite] = await db.select().from(boardInvites).where(eq(boardInvites.id, inviteId));
+  if (!invite) return [];
+  const [person] = await db.select(actorColumns).from(users).where(eq(users.id, invite.userId));
+  const [by] = await db.select(actorColumns).from(users).where(eq(users.id, invite.invitedById));
+  const [board] = await db
+    .select({ id: boards.id, name: boards.name, projectId: projects.id, projectName: projects.name })
+    .from(boards)
+    .innerJoin(projects, eq(projects.id, boards.projectId))
+    // Nothing is sent to someone who has left the project since.
+    .innerJoin(
+      projectMembers,
+      and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, invite.userId)),
+    )
+    .where(eq(boards.id, invite.boardId));
+  if (!person || !by || !board || !(await maySpeakUp(db, board.projectId))) return [];
+  const { id, name, projectName } = board;
+  return [{ kind: 'board', to: { person }, by, board: { id, name, projectName } }];
+}
+
 /** Works out who should hear about an event now. Nobody does if the task has moved on in the meantime. */
 export async function noticesFor(db: Db, event: typeof outbox.$inferSelect): Promise<Notice[]> {
   if (event.remindProjectId) {
@@ -88,6 +116,8 @@ export async function noticesFor(db: Db, event: typeof outbox.$inferSelect): Pro
     const items = (await maySpeakUp(db, id)) ? await reminderItems(db, id) : [];
     return project && items.length ? [{ kind: 'reminder', to: { projectId: id }, project, items }] : [];
   }
+
+  if (event.boardInviteId) return boardNotices(db, event.boardInviteId);
 
   if (!event.activityId) {
     const found = await findWriting(db, event);

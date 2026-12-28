@@ -10,7 +10,7 @@ import type { AppEnv } from './lib/http.ts';
 import { authRoutes, requireActor } from './modules/auth/routes.ts';
 import { tokenRoutes } from './modules/auth/token-routes.ts';
 import type { LiveBoards } from './modules/boards/live.ts';
-import { boardRoutes, projectBoardRoutes } from './modules/boards/routes.ts';
+import { boardLinkRoutes, boardRoutes, projectBoardRoutes } from './modules/boards/routes.ts';
 import { checkRoutes } from './modules/checks/routes.ts';
 import { dashboardRoutes } from './modules/dashboard/routes.ts';
 import { documentRoutes } from './modules/documents/routes.ts';
@@ -52,6 +52,7 @@ export function createApp({ db, webOrigin, live, integrations, logError = consol
 
   app.route('/checks', checkRoutes(db));
   app.route('/invites', inviteRoutes(db));
+  app.route('/board-links', boardLinkRoutes(db));
 
   // Everything below needs a signed-in user or a full token.
   app.use(requireActor(db));
@@ -62,7 +63,7 @@ export function createApp({ db, webOrigin, live, integrations, logError = consol
   app.route('/projects/:projectId', integrationRoutes(db, integrations));
   app.route('/projects/:projectId', documentRoutes(db));
   app.route('/projects/:projectId', projectBoardRoutes(db));
-  app.route('/boards', boardRoutes(db, { webOrigin, live }));
+  app.route('/boards', boardRoutes(db, { webOrigin, live, sealer: integrations.sealer, hasSlackApp: integrations.hasSlackApp }));
   app.route('/google', googleRoutes(db, integrations, { webOrigin, logError }));
   app.route('/tasks', taskRoutes(db));
   app.route('/tasks', solutionRoutes(db));

@@ -7,6 +7,7 @@ import { queries } from '../../lib/api.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
 import type { CanvasHandle } from './Canvas.tsx';
 import type { BoardStatus } from './live.ts';
+import { ShareDialog } from './ShareDialog.tsx';
 
 // Large, so it only loads with the first whiteboard.
 const Canvas = lazy(() => import('./Canvas.tsx'));
@@ -28,6 +29,7 @@ function OpenBoard({ board }: { board: Board }) {
   const [status, setStatus] = useState<BoardStatus>('connecting');
   const [people, setPeople] = useState<BoardPerson[]>([]);
   const [canDraw, setCanDraw] = useState(board.can.draw);
+  const [isSharing, setIsSharing] = useState(false);
   const [isGone, setIsGone] = useState(false);
 
   if (isGone) {
@@ -44,15 +46,21 @@ function OpenBoard({ board }: { board: Board }) {
     );
   }
   // Someone with two windows open is shown once.
-  const users = [...new Map(people.map(({ user }) => [user.id, user])).values()];
+  const users = [...new Map(people.map(({ user, isGuest }) => [user.id, { ...user, label: isGuest ? `${user.name} (guest)` : user.name }])).values()];
   return (
     <section className="whiteboard" aria-label={board.name}>
       <title>{`${board.name} · Cadence`}</title>
       <div className="whiteboard__head">
         <div className="whiteboard__name">
-          <Link className="small" to={`/projects/${board.project.id}/boards`}>
-            {board.project.name}
-          </Link>
+          {board.project ? (
+            <Link className="small" to={`/projects/${board.project.id}/boards`}>
+              {board.project.name}
+            </Link>
+          ) : (
+            <Link className="small" to="/boards">
+              Whiteboards
+            </Link>
+          )}
           <h1>{board.name}</h1>
         </div>
         {!canDraw && <Badge>View only</Badge>}
@@ -63,14 +71,19 @@ function OpenBoard({ board }: { board: Board }) {
         <ul className="whiteboard__people" aria-label="On this whiteboard now">
           {users.map((user) => (
             <li key={user.id}>
-              <Avatar name={user.name} size="sm" />
-              <span className="visually-hidden">{user.name}</span>
+              <Avatar name={user.name} title={user.label} size="sm" />
+              <span className="visually-hidden">{user.label}</span>
             </li>
           ))}
         </ul>
         <Button size="sm" icon="download" disabled={status === 'connecting'} onClick={() => canvas.current?.exportImage()}>
           Export image
         </Button>
+        {board.can.invite && (
+          <Button size="sm" variant="primary" icon="people" onClick={() => setIsSharing(true)}>
+            Share
+          </Button>
+        )}
       </div>
       <div className="whiteboard__canvas">
         <Suspense
@@ -91,6 +104,7 @@ function OpenBoard({ board }: { board: Board }) {
           />
         </Suspense>
       </div>
+      {isSharing && <ShareDialog board={board} onClose={() => setIsSharing(false)} />}
     </section>
   );
 }

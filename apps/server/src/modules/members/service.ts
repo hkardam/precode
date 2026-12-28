@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
 import { invites, projectMembers, projects, tasks, users } from '../../db/schema.ts';
 import { conflict, notFound } from '../../lib/errors.ts';
+import { blockFromLinks } from '../boards/sharing.ts';
 import { assertMaintains, findMember, projectOf } from '../projects/access.ts';
 import { canManageRole, canReviewRole, canWorkRole, type Actor } from '../tasks/policy.ts';
 import { createInvite } from './invites.ts';
@@ -112,6 +113,8 @@ export function removeMember(db: Db, actor: Actor, projectId: string, userId: st
     if (!person) throw notFound('Person');
     if (canManageRole(person.role)) await stepDown(tx, projectId, userId);
     await tx.delete(projectMembers).where(isPerson(projectId, userId));
+    // They may know the links of its whiteboards.
+    await blockFromLinks(tx, projectId, userId);
   });
 }
 

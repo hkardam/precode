@@ -41,9 +41,9 @@ export function initialsOf(name: string): string {
   return letters.map((word) => Array.from(word ?? '')[0] ?? '').join('').toUpperCase();
 }
 
-export function Avatar({ name, size }: { name: string; size?: 'sm' }) {
+export function Avatar({ name, title = name, size }: { name: string; title?: string; size?: 'sm' }) {
   return (
-    <span className={join('pc-avatar', size && `pc-avatar--${size}`)} title={name} aria-hidden="true">
+    <span className={join('pc-avatar', size && `pc-avatar--${size}`)} title={title} aria-hidden="true">
       {initialsOf(name)}
     </span>
   );

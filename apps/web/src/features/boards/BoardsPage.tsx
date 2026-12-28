@@ -102,7 +102,7 @@ function BoardList({ boards, showsProject = false }: { boards: Board[]; showsPro
                 <span className="pc-list__main">
                   <span className="pc-list__title doc-row__name">{board.name}</span>
                   <span className="pc-list__meta">
-                    {showsProject && `${board.project.name} · `}Created by {board.createdBy.name} · changed{' '}
+                    {showsProject && `${board.project?.name ?? 'Shared by link'} · `}Created by {board.createdBy.name} · changed{' '}
                     {timeAgo(board.updatedAt)}
                   </span>
                 </span>

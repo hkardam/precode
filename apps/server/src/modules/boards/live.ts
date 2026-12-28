@@ -23,7 +23,8 @@ const forgetDeletedAfter = 7 * 24 * 60 * 60 * 1000;
 
 export interface ConnectionData {
   boardId: string;
-  projectId: string;
+  /** Null for someone who came by the link. */
+  projectId: string | null;
   user: { id: string; name: string };
   credentials: Credentials;
   /** What this person may do now. Null when they may not open the board any more. */
@@ -128,7 +129,7 @@ export function createLiveBoards({
   function tellWhoIsHere(room: Room) {
     const people = [...room.connections]
       .filter(({ isReady }) => isReady)
-      .map(({ id, socket }) => ({ connection: id, user: socket.data.user }));
+      .map(({ id, socket }) => ({ connection: id, user: socket.data.user, isGuest: !socket.data.projectId }));
     broadcast(room, JSON.stringify({ type: 'people', people } satisfies FromBoard));
   }
 

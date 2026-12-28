@@ -1,4 +1,4 @@
-import type { ProjectRole, TaskPermissions, TaskStatus } from '@cadence/contracts';
+import type { LinkAccess, ProjectRole, TaskPermissions, TaskStatus } from '@cadence/contracts';
 
 export interface Actor {
   id: string;
@@ -29,11 +29,19 @@ export const documentPermissions = (document: { createdById: string }, actor: Pr
   delete: canManageRole(actor.role) || (canWorkRole(actor.role) && actor.id === document.createdById),
 });
 
-export const boardPermissions = (board: { createdById: string }, actor: ProjectActor) => ({
-  draw: canWorkRole(actor.role),
-  rename: canWorkRole(actor.role),
-  delete: canManageRole(actor.role) || (canWorkRole(actor.role) && actor.id === board.createdById),
-});
+/** Without a role, someone came by the board's link, and that decides. In the project, only the role counts. */
+export function boardPermissions(
+  board: { createdById: string; linkAccess: LinkAccess | null },
+  actor: Actor,
+  role: ProjectRole | null,
+) {
+  if (!role) {
+    return { draw: board.linkAccess === 'draw', rename: false, delete: false, invite: false, share: false };
+  }
+  const isWorker = canWorkRole(role);
+  const owns = canManageRole(role) || (isWorker && actor.id === board.createdById);
+  return { draw: isWorker, rename: isWorker, delete: owns, invite: isWorker, share: owns };
+}
 
 /** Every rule about who may do what, in one place. The web app, bots and CLI all go through this. */
 export function permissionsFor(task: TaskFacts, actor: ProjectActor): TaskPermissions {

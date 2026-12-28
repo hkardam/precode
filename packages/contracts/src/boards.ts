@@ -9,13 +9,26 @@ export type CreateBoardInput = z.input<typeof createBoardSchema>;
 export const updateBoardSchema = z.object({ name: boardName });
 export type UpdateBoardInput = z.input<typeof updateBoardSchema>;
 
+/** What a board's link lets people do. */
+export const linkAccessSchema = z.enum(['view', 'draw']);
+export type LinkAccess = z.infer<typeof linkAccessSchema>;
+
 export const boardSchema = z.object({
   id: z.uuid(),
   name: z.string(),
-  project: z.object({ id: z.uuid(), name: z.string() }),
+  /** Null for people who came by a link. They see this board, and nothing of its project. */
+  project: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   createdBy: userRefSchema,
   updatedAt: z.iso.datetime(),
-  can: z.object({ draw: z.boolean(), rename: z.boolean(), delete: z.boolean() }),
+  can: z.object({
+    draw: z.boolean(),
+    rename: z.boolean(),
+    delete: z.boolean(),
+    /** Ask others in the project to come. */
+    invite: z.boolean(),
+    /** Turn the link on and off, and remove people who came by it. */
+    share: z.boolean(),
+  }),
 });
 export type Board = z.infer<typeof boardSchema>;
 
@@ -24,6 +37,34 @@ export const projectBoardsSchema = z.object({
   can: z.object({ create: z.boolean() }),
 });
 export type ProjectBoards = z.infer<typeof projectBoardsSchema>;
+
+// Sharing
+
+/** Null turns the link off. */
+export const updateLinkSchema = z.object({ access: linkAccessSchema.nullable() });
+export type UpdateLinkInput = z.input<typeof updateLinkSchema>;
+
+export const inviteToBoardSchema = z.object({ userIds: z.array(z.uuid()).min(1).max(100) });
+export type InviteToBoardInput = z.input<typeof inviteToBoardSchema>;
+
+export const boardSharingSchema = z.object({
+  /** The others in the project. */
+  people: z.array(userRefSchema),
+  /** Whether Cadence can send them a Slack message. */
+  canMessage: z.boolean(),
+  /**
+   * Null when it is off, and for those who may not share. They don't see the guests either. Only the address is null
+   * when it can't be read any more, because the server's key changed. A reset helps.
+   */
+  link: z.object({ url: z.string().nullable(), access: linkAccessSchema }).nullable(),
+  /** People who came by the link. Only maintainers see addresses. */
+  guests: z.array(userRefSchema.extend({ email: z.string().nullable() })),
+});
+export type BoardSharing = z.infer<typeof boardSharingSchema>;
+
+/** What someone with the link sees before they sign in. */
+export const boardLinkPreviewSchema = z.object({ name: z.string(), access: linkAccessSchema });
+export type BoardLinkPreview = z.infer<typeof boardLinkPreviewSchema>;
 
 // Pictures
 
@@ -97,7 +138,12 @@ export const toBoardSchema = z.discriminatedUnion('type', [
 export type ToBoard = z.infer<typeof toBoardSchema>;
 
 /** One open window. Someone with two windows is here twice. */
-const boardPersonSchema = z.object({ connection: z.string(), user: userRefSchema });
+const boardPersonSchema = z.object({
+  connection: z.string(),
+  user: userRefSchema,
+  /** Came by the link. Anyone can sign up under any name, so others are told. */
+  isGuest: z.boolean(),
+});
 export type BoardPerson = z.infer<typeof boardPersonSchema>;
 
 export const fromBoardSchema = z.discriminatedUnion('type', [

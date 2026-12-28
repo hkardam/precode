@@ -47,7 +47,7 @@ const styles: Record<ChannelKind, Style> = {
 
 /** What a project's channels hear. Personal messages need an app that knows who people are. */
 function render(notice: Notice, webOrigin: string, { escape, bold, link }: Style): string | null {
-  if (!('projectId' in notice.to)) return null;
+  if (notice.kind === 'board' || !('projectId' in notice.to)) return null;
   const task = ({ key, title }: { key: string; title: string }) =>
     `${link(`${webOrigin}/tasks/${key}`, key)} ${escape(title)}`;
   if (notice.kind === 'reminder') {

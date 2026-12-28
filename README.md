@@ -121,7 +121,15 @@ Each project keeps documents under **Cadence → Documents**: text, Markdown, JS
 
 Each project has a **Whiteboards** tab, and **Whiteboards** in the main menu lists every board you can open. Everyone on a board sees the others' changes, pointers and names as they happen. Guests watch, everyone else in the project can draw, and only the creator or a maintainer can delete a board. **Export image** makes a PNG or SVG of the whole board or of what is selected.
 
-- The canvas is [Excalidraw](https://github.com/excalidraw/excalidraw), which is open source (MIT). Its fonts are served from our own address (`apps/web/vite.config.ts`).
+The canvas is [Excalidraw](https://github.com/excalidraw/excalidraw), which is open source (MIT). Its fonts are served from our own address (`apps/web/vite.config.ts`).
+
+**Share**, at the top of a board, asks others to come:
+
+- **People in the project** get a Slack message, sent like the other personal ones: the Slack app has to be set up, and the project's bot on *Auto-remind*. Otherwise the dialog offers the board's address to copy.
+- **Anyone with the link** can view or draw, whichever its creator or a maintainer chose. The link is off by default, opens that one board and nothing else of the project, and needs a Cadence account. Turning it off or resetting it puts everyone out who came by it. Someone who was removed, from the board or from the project, can't use the same link again. Until email addresses are verified, a guest's name and address are only what they typed.
+
+How it works:
+
 - Browsers connect to `/api/boards/:id/live` with a WebSocket, so a reverse proxy in front of the API has to pass those on. In development they go straight to port 4100, because Vite's proxy doesn't pass them on when it runs on Bun.
 - Changes are merged shape by shape, and saved about every two seconds. When two people change the same shape at once, one of the changes wins. Work done without a connection is sent after reconnecting, as long as the page stays open.
 - Open boards are merged in memory (`apps/server/src/modules/boards/live.ts`), so run one API server. Several would need a way to pass changes between them.
@@ -170,7 +178,6 @@ Local development needs no configuration. To change a port or the database, copy
 
 1. Email: verifying addresses, resetting passwords and sending invitations
 2. Comparing the code in a merge request with the approved solution, as part of `cadence check`
-3. Opening a whiteboard to people outside its project, with a link or an invitation
-4. The rest of a project's **Cadence** tab: turning the solution and approval steps on or off, and tags
-5. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
-6. `apps/desktop`, in Electron
+3. The rest of a project's **Cadence** tab: turning the solution and approval steps on or off, and tags
+4. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
+5. `apps/desktop`, in Electron

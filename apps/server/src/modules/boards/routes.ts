@@ -1,10 +1,17 @@
-import { boardFileIdSchema, boardFileSchema, createBoardSchema, updateBoardSchema } from '@cadence/contracts';
+import {
+  boardFileIdSchema,
+  boardFileSchema,
+  createBoardSchema,
+  inviteToBoardSchema,
+  updateBoardSchema,
+  updateLinkSchema,
+} from '@cadence/contracts';
 import type { Server } from 'bun';
 import { Hono, type Context } from 'hono';
 import type { Db } from '../../db/client.ts';
 import { AppError, invalid, notFound } from '../../lib/errors.ts';
 import { idFrom, projectIdFrom, readBody, type AppEnv } from '../../lib/http.ts';
-import { credentialsOf, identify } from '../auth/routes.ts';
+import { credentialsOf, identify, requireActor } from '../auth/routes.ts';
 import type { ConnectionData, LiveBoards } from './live.ts';
 import {
   createBoard,
@@ -16,6 +23,17 @@ import {
   renameBoard,
   saveBoardFile,
 } from './service.ts';
+
+import {
+  getSharing,
+  invitePeople,
+  openLink,
+  previewLink,
+  removeGuest,
+  resetLink,
+  updateLink,
+  type SharingOptions,
+} from './sharing.ts';
 
 type LiveEnv = AppEnv & { Bindings: { server?: Server<ConnectionData> } };
 
@@ -36,7 +54,8 @@ export function projectBoardRoutes(db: Db) {
     );
 }
 
-export function boardRoutes(db: Db, { webOrigin, live }: { webOrigin: string; live: LiveBoards }) {
+export function boardRoutes(db: Db, { live, ...sharing }: SharingOptions & { live: LiveBoards }) {
+  const recheckBoard = (id: string) => live.recheck((connection) => connection.boardId === id);
   return new Hono<LiveEnv>()
     .get('/', async (c) => c.json(await listBoards(db, c.var.actor)))
     .get('/:id', async (c) => c.json(await getBoard(db, c.var.actor, boardId(c))))
@@ -46,7 +65,29 @@ export function boardRoutes(db: Db, { webOrigin, live }: { webOrigin: string; li
     .delete('/:id', async (c) => {
       const id = boardId(c);
       await deleteBoard(db, c.var.actor, id);
-      await live.recheck((connection) => connection.boardId === id);
+      await recheckBoard(id);
+      return c.body(null, 204);
+    })
+    .get('/:id/sharing', async (c) => c.json(await getSharing(db, c.var.actor, boardId(c), sharing)))
+    .post('/:id/invites', async (c) => {
+      const { userIds } = await readBody(c, inviteToBoardSchema);
+      await invitePeople(db, c.var.actor, boardId(c), userIds, sharing);
+      return c.body(null, 204);
+    })
+    .put('/:id/link', async (c) => {
+      const { access } = await readBody(c, updateLinkSchema);
+      await updateLink(db, c.var.actor, boardId(c), access, sharing);
+      await recheckBoard(boardId(c));
+      return c.json(await getSharing(db, c.var.actor, boardId(c), sharing));
+    })
+    .post('/:id/link/reset', async (c) => {
+      await resetLink(db, c.var.actor, boardId(c), sharing);
+      await recheckBoard(boardId(c));
+      return c.json(await getSharing(db, c.var.actor, boardId(c), sharing));
+    })
+    .delete('/:id/guests/:userId', async (c) => {
+      await removeGuest(db, c.var.actor, boardId(c), idFrom(c.req.param('userId'), 'Person'));
+      await recheckBoard(boardId(c));
       return c.body(null, 204);
     })
     // Pictures only leave as JSON: an SVG served from this address could act as whoever opens it.
@@ -59,7 +100,7 @@ export function boardRoutes(db: Db, { webOrigin, live }: { webOrigin: string; li
     })
     .get('/:id/live', async (c) => {
       // Browsers let any site open a WebSocket here with the cookie, and this is a GET, which app.ts lets through.
-      if (c.req.header('origin') !== webOrigin) {
+      if (c.req.header('origin') !== sharing.webOrigin) {
         throw new AppError(403, 'wrong_origin', 'This request came from another site.');
       }
       const id = boardId(c);
@@ -68,7 +109,7 @@ export function boardRoutes(db: Db, { webOrigin, live }: { webOrigin: string; li
       const credentials = credentialsOf(c);
       const data: ConnectionData = {
         boardId: id,
-        projectId: board.project.id,
+        projectId: board.project?.id ?? null,
         user: { id: actor.id, name: actor.name },
         credentials,
         async access() {
@@ -84,4 +125,13 @@ export function boardRoutes(db: Db, { webOrigin, live }: { webOrigin: string; li
       // Bun has answered already and ignores this.
       return new Response(null);
     });
+}
+
+/** For whoever holds a board's link. Looking at it needs no account, because they may not have one yet. */
+export function boardLinkRoutes(db: Db) {
+  return new Hono<AppEnv>()
+    .get('/:secret', async (c) => c.json(await previewLink(db, c.req.param('secret'))))
+    .post('/:secret/open', requireActor(db), async (c) =>
+      c.json(await openLink(db, c.var.actor, c.req.param('secret'))),
+    );
 }

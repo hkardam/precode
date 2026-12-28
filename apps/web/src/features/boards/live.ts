@@ -202,10 +202,10 @@ export function joinBoard(boardId: string, canvas: ExcalidrawImperativeAPI, even
   function showPeople(here: BoardPerson[]) {
     const connections = new Set(here.map(({ connection }) => connection));
     for (const id of people.keys()) if (!connections.has(id)) people.delete(id);
-    for (const { connection, user } of here) {
+    for (const { connection, user, isGuest } of here) {
       if (connection === me) continue;
       const id = connection as SocketId;
-      people.set(id, { ...people.get(id), id: user.id, socketId: id, username: user.name });
+      people.set(id, { ...people.get(id), id: user.id, socketId: id, username: isGuest ? `${user.name} (guest)` : user.name });
     }
     canvas.updateScene({ collaborators: new Map(people) });
     events.onPeople(here);

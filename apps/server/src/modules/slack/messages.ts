@@ -7,7 +7,7 @@ import {
   type TaskSummary,
 } from '@cadence/contracts';
 import type { types } from '@slack/bolt';
-import type { Notice, ReminderNotice } from '../notices/notices.ts';
+import type { BoardNotice, Notice, ReminderNotice } from '../notices/notices.ts';
 
 type Block = types.KnownBlock;
 type RichText = types.RichTextBlock;
@@ -137,8 +137,26 @@ export function createMessages(webOrigin: string) {
     };
   }
 
+  function boardInvite({ by, board }: BoardNotice): Message {
+    const text = `${escape(by.name)} invited you to a whiteboard.`;
+    const url = `${webOrigin}/boards/${board.id}`;
+    return {
+      text: `${text} ${escape(board.name)}`,
+      blocks: [
+        section(`${text}\n<${url}|${escape(board.name)}> · ${escape(board.projectName)}`),
+        {
+          type: 'actions',
+          elements: [
+            { type: 'button', action_id: 'open', text: { type: 'plain_text', text: 'Open whiteboard' }, url },
+          ],
+        },
+      ],
+    };
+  }
+
   function notice(given: Notice): Message {
     if (given.kind === 'reminder') return reminder(given);
+    if (given.kind === 'board') return boardInvite(given);
     const { kind, to, by, task, text } = given;
     const name = escape(by.name);
     const quote = text ? `\n${quoted(text)}` : '';

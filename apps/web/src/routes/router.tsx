@@ -3,6 +3,7 @@ import { SignInPage } from '../features/auth/SignInPage.tsx';
 import { SignUpPage } from '../features/auth/SignUpPage.tsx';
 import { BoardPage } from '../features/boards/BoardPage.tsx';
 import { BoardsPage, ProjectBoards } from '../features/boards/BoardsPage.tsx';
+import { JoinBoardPage } from '../features/boards/JoinBoardPage.tsx';
 import { DashboardPage } from '../features/dashboard/DashboardPage.tsx';
 import { DocumentPage } from '../features/documents/DocumentPage.tsx';
 import { DocumentsPage } from '../features/documents/DocumentsPage.tsx';
@@ -27,6 +28,7 @@ export const router = createBrowserRouter([
       { path: '/sign-in', element: <SignInPage /> },
       { path: '/sign-up', element: <SignUpPage /> },
       { path: '/join/:secret', element: <JoinPage /> },
+      { path: '/boards/join/:secret', element: <JoinBoardPage /> },
       {
         element: <AppShell />,
         children: [

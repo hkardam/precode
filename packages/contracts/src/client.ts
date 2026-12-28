@@ -1,11 +1,15 @@
 import { z } from 'zod';
 import {
   boardFileSchema,
+  boardLinkPreviewSchema,
   boardSchema,
+  boardSharingSchema,
   projectBoardsSchema,
   type BoardFile,
   type CreateBoardInput,
+  type InviteToBoardInput,
   type UpdateBoardInput,
+  type UpdateLinkInput,
 } from './boards.ts';
 import {
   documentDetailSchema,
@@ -119,6 +123,7 @@ export function createClient({
   const document = (projectId: string, id: string) => `${project(projectId)}/documents/${encodeURIComponent(id)}`;
   const folder = (projectId: string, id: string) => `${project(projectId)}/folders/${encodeURIComponent(id)}`;
   const board = (id: string) => `/boards/${encodeURIComponent(id)}`;
+  const boardLink = (secret: string) => `/board-links/${encodeURIComponent(secret)}`;
   const boardFile = (id: string, fileId: string) => `${board(id)}/files/${encodeURIComponent(fileId)}`;
   const search = (values: Record<string, string | undefined>) => {
     const query = new URLSearchParams(
@@ -179,6 +184,17 @@ export function createClient({
     board: (id: string) => request('GET', board(id), boardSchema),
     updateBoard: (id: string, input: UpdateBoardInput) => request('PATCH', board(id), boardSchema, input),
     deleteBoard: (id: string) => request<void>('DELETE', board(id), null),
+    boardSharing: (id: string) => request('GET', `${board(id)}/sharing`, boardSharingSchema),
+    inviteToBoard: (id: string, input: InviteToBoardInput) =>
+      request<void>('POST', `${board(id)}/invites`, null, input),
+    updateBoardLink: (id: string, input: UpdateLinkInput) =>
+      request('PUT', `${board(id)}/link`, boardSharingSchema, input),
+    resetBoardLink: (id: string) => request('POST', `${board(id)}/link/reset`, boardSharingSchema),
+    removeBoardGuest: (id: string, userId: string) =>
+      request<void>('DELETE', `${board(id)}/guests/${encodeURIComponent(userId)}`, null),
+    boardLink: (secret: string) => request('GET', boardLink(secret), boardLinkPreviewSchema),
+    openBoardLink: (secret: string) =>
+      request('POST', `${boardLink(secret)}/open`, z.object({ boardId: z.uuid() })),
     boardFile: (id: string, fileId: string) => request('GET', boardFile(id, fileId), boardFileSchema),
     saveBoardFile: (id: string, fileId: string, file: BoardFile) =>
       request<void>('PUT', boardFile(id, fileId), null, file),

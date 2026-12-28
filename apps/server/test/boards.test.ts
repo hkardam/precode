@@ -1,7 +1,7 @@
 import type { BoardElement, FromBoard } from '@cadence/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { eq, sql } from 'drizzle-orm';
-import { boards } from '../src/db/schema.ts';
+import { boards, outbox } from '../src/db/schema.ts';
 import { createLiveBoards } from '../src/modules/boards/live.ts';
 import { failure, startTestApp, webOrigin } from './harness.ts';
 
@@ -24,7 +24,7 @@ const serve = () =>
   });
 
 beforeAll(async () => {
-  t = await startTestApp('boards');
+  t = await startTestApp('boards', undefined, { hasSlackApp: true });
   server = serve();
   [neha, aarav, dev, sam, outsider] = [
     await t.addUser('Neha'),
@@ -325,6 +325,157 @@ describe('access to a live board', () => {
     await lena.api.logout();
     expect(await l.closed).toBe(4403);
     await Promise.all([a.settle(), d.settle()]);
+  });
+});
+
+describe('board links', () => {
+  const secretOf = (url: string | null | undefined) => url!.split('/join/')[1]!;
+  async function shared(access: 'view' | 'draw') {
+    const { project, board } = await setUp();
+    const { link } = await aarav.api.updateBoardLink(board.id, { access });
+    return { project, board, secret: secretOf(link?.url) };
+  }
+
+  test('open that one board to anyone with an account, and nothing else', async () => {
+    const { project, board, secret } = await shared('view');
+    await aarav.api.createBoard(project.id, { name: 'Private' });
+    expect(await statusOf(outsider.api.board(board.id))).toBe(404);
+    expect(await outsider.api.boardLink(secret)).toEqual({ name: 'Ideas', access: 'view' });
+    expect(await outsider.api.openBoardLink(secret)).toEqual({ boardId: board.id });
+    expect(await outsider.api.openBoardLink(secret)).toEqual({ boardId: board.id });
+
+    const nothing = { draw: false, rename: false, delete: false, invite: false, share: false };
+    expect(await outsider.api.boards()).toMatchObject([{ id: board.id, project: null, can: nothing }]);
+    expect(await outsider.api.projects()).toEqual([]);
+    const refused = [
+      () => outsider.api.projectBoards(project.id),
+      () => outsider.api.documents(project.id),
+      () => outsider.api.members(project.id),
+      () => outsider.api.boardSharing(board.id),
+      () => outsider.api.updateBoardLink(board.id, { access: 'draw' }),
+      () => outsider.api.resetBoardLink(board.id),
+      () => outsider.api.updateBoard(board.id, { name: 'Mine' }),
+      () => outsider.api.deleteBoard(board.id),
+      () => outsider.api.saveBoardFile(board.id, 'a', { mimeType: 'image/png', dataURL: 'data:image/png;base64,AAAA' }),
+    ];
+    for (const call of refused) expect([403, 404]).toContain(await statusOf(call()));
+  });
+
+  test('need an account to open, but not to see what they are', async () => {
+    const { board, secret } = await shared('draw');
+    const path = `/api/board-links/${secret}`;
+    expect(await (await t.app.request(path)).json()).toEqual({ name: 'Ideas', access: 'draw' });
+    const open = await t.app.request(`${path}/open`, { method: 'POST', headers: { origin: webOrigin } });
+    expect(open.status).toBe(401);
+    expect((await t.app.request('/api/board-links/nonsense')).status).toBe(404);
+    expect((await t.app.request(`/api/boards/${board.id}`)).status).toBe(401);
+  });
+
+  test('are only managed by the creator and maintainers, and are never stored readable', async () => {
+    const { board, secret } = await shared('view');
+    expect((await neha.api.boardSharing(board.id)).link).toEqual({ access: 'view', url: `${webOrigin}/boards/join/${secret}` });
+    expect(await dev.api.boardSharing(board.id)).toMatchObject({ link: null, guests: [] });
+    expect(await statusOf(dev.api.updateBoardLink(board.id, { access: 'draw' }))).toBe(403);
+    expect(await statusOf(dev.api.resetBoardLink(board.id))).toBe(403);
+    expect(await statusOf(sam.api.boardSharing(board.id))).toBe(403);
+    const [row] = await t.db.select().from(boards).where(eq(boards.id, board.id));
+    expect(JSON.stringify(row)).not.toContain(secret);
+  });
+
+  test('change what guests may do at once, and put them out when turned off or reset', async () => {
+    const { board, secret } = await shared('view');
+    await outsider.api.openBoardLink(secret);
+    const [a, first] = [await join(aarav, board.id), await join(outsider, board.id)];
+    expect(first.init.canDraw).toBe(false);
+    expect((await a.next('people')).people.length).toBeGreaterThan(0);
+
+    const { link } = await aarav.api.updateBoardLink(board.id, { access: 'draw' });
+    expect(secretOf(link?.url)).toBe(secret);
+    expect((await first.next('access')).canDraw).toBe(true);
+    first.draw(shape('theirs'));
+    expect((await a.next('scene')).elements).toMatchObject([{ id: 'theirs' }]);
+
+    const fresh = secretOf((await aarav.api.resetBoardLink(board.id)).link?.url);
+    expect(fresh).not.toBe(secret);
+    expect(await first.closed).toBe(4403);
+    expect(await statusOf(outsider.api.openBoardLink(secret))).toBe(404);
+    expect(await statusOf(outsider.api.board(board.id))).toBe(404);
+
+    await outsider.api.openBoardLink(fresh);
+    const second = await join(outsider, board.id);
+    expect((await aarav.api.updateBoardLink(board.id, { access: null })).link).toBeNull();
+    expect(await second.closed).toBe(4403);
+    expect(await statusOf(outsider.api.boardLink(fresh))).toBe(404);
+    expect(await statusOf(aarav.api.resetBoardLink(board.id))).toBe(409);
+    // On again is a new link, and nobody is let back in by themselves.
+    expect(secretOf((await aarav.api.updateBoardLink(board.id, { access: 'view' })).link?.url)).not.toBe(fresh);
+    expect(await statusOf(outsider.api.board(board.id))).toBe(404);
+    a.close();
+  });
+
+  test('keep out someone who was removed, until the link is reset', async () => {
+    const { board, secret } = await shared('draw');
+    await outsider.api.openBoardLink(secret);
+    const live = await join(outsider, board.id);
+    expect(await neha.api.boardSharing(board.id)).toMatchObject({ guests: [{ name: 'Olga', email: outsider.email }] });
+    expect(await aarav.api.boardSharing(board.id)).toMatchObject({ guests: [{ name: 'Olga', email: null }] });
+    await aarav.api.removeBoardGuest(board.id, outsider.id);
+    expect(await live.closed).toBe(4403);
+    expect(await statusOf(outsider.api.openBoardLink(secret))).toBe(403);
+    expect(await statusOf(outsider.api.board(board.id))).toBe(404);
+    expect((await aarav.api.boardSharing(board.id)).guests).toEqual([]);
+    const { link } = await aarav.api.resetBoardLink(board.id);
+    await outsider.api.openBoardLink(secretOf(link?.url));
+    expect((await outsider.api.board(board.id)).can.draw).toBe(true);
+  });
+
+  test('don’t give people of the project more than their role, and don’t outlast it', async () => {
+    const { project, board, secret } = await shared('draw');
+    expect(await sam.api.openBoardLink(secret)).toEqual({ boardId: board.id });
+    expect((await sam.api.board(board.id)).can.draw).toBe(false);
+    expect((await aarav.api.boardSharing(board.id)).guests).toEqual([]);
+
+    const live = await join(dev, board.id);
+    await neha.api.removeMember(project.id, dev.id);
+    expect(await live.closed).toBe(4403);
+    expect(await statusOf(dev.api.openBoardLink(secret))).toBe(403);
+    expect(await dev.api.boards()).toEqual([]);
+  });
+
+  test('others see who came by the link, and deleting the project puts them out', async () => {
+    const { project, board, secret } = await shared('view');
+    await outsider.api.openBoardLink(secret);
+    const a = await join(aarav, board.id);
+    await a.next('people');
+    const guest = await join(outsider, board.id);
+    expect((await a.next('people')).people).toMatchObject([
+      { user: { name: 'Aarav' }, isGuest: false },
+      { user: { name: 'Olga' }, isGuest: true },
+    ]);
+    await neha.api.deleteProject(project.id, { confirmName: project.name });
+    expect(await guest.closed).toBe(4403);
+  });
+});
+
+describe('inviting to a board', () => {
+  const queued = async () => (await t.db.select().from(outbox)).length;
+  test('queues one message for each person, only for people of the project', async () => {
+    const { project, board } = await setUp();
+    expect(await dev.api.boardSharing(board.id)).toMatchObject({
+      canMessage: true,
+      people: [{ name: 'Aarav' }, { name: 'Neha' }, { name: 'Sam' }],
+    });
+    await dev.api.inviteToBoard(board.id, { userIds: [sam.id, neha.id, sam.id, dev.id] });
+    expect(await queued()).toBe(2);
+    expect(await statusOf(dev.api.inviteToBoard(board.id, { userIds: [sam.id, outsider.id] }))).toBe(400);
+    expect(await statusOf(dev.api.inviteToBoard(board.id, { userIds: [dev.id] }))).toBe(400);
+    expect(await statusOf(sam.api.inviteToBoard(board.id, { userIds: [dev.id] }))).toBe(403);
+    expect(await statusOf(outsider.api.inviteToBoard(board.id, { userIds: [dev.id] }))).toBe(404);
+    expect(await queued()).toBe(2);
+
+    await neha.api.updateBot(project.id, { mode: 'only_reply', remindHour: 9, timeZone: 'UTC' });
+    expect((await dev.api.boardSharing(board.id)).canMessage).toBe(false);
+    expect(await statusOf(dev.api.inviteToBoard(board.id, { userIds: [sam.id] }))).toBe(409);
   });
 });
 

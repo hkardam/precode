@@ -6,35 +6,46 @@ import {
   type ProjectBoards,
   type updateBoardSchema,
 } from '@cadence/contracts';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
-import { boardFiles, boards, projectMembers, projects, users } from '../../db/schema.ts';
+import { boardFiles, boardGuests, boards, projectMembers, projects, users } from '../../db/schema.ts';
 import { conflict, forbidden, notFound } from '../../lib/errors.ts';
 import { projectOf } from '../projects/access.ts';
 import { boardPermissions, canWorkRole, type Actor } from '../tasks/policy.ts';
 
-/** Only boards of projects the actor belongs to. */
+/** Only boards of the actor's projects, and those they opened with a link that still works. */
 async function findBoards(db: Db, actor: Actor, where?: SQL): Promise<Board[]> {
   const rows = await db
     .select({
       id: boards.id,
       name: boards.name,
       updatedAt: boards.updatedAt,
+      linkAccess: boards.linkAccess,
       project: { id: projects.id, name: projects.name },
       createdBy: { id: users.id, name: users.name },
       role: projectMembers.role,
     })
     .from(boards)
     .innerJoin(projects, eq(projects.id, boards.projectId))
-    .innerJoin(projectMembers, and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, actor.id)))
     .innerJoin(users, eq(users.id, boards.createdById))
-    .where(where)
+    .leftJoin(projectMembers, and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, actor.id)))
+    .leftJoin(
+      boardGuests,
+      and(eq(boardGuests.boardId, boards.id), eq(boardGuests.userId, actor.id), isNull(boardGuests.removedAt)),
+    )
+    .where(
+      and(
+        or(isNotNull(projectMembers.role), and(isNotNull(boardGuests.userId), isNotNull(boards.linkAccess))),
+        where,
+      ),
+    )
     .orderBy(desc(boards.updatedAt), boards.id);
-  return rows.map(({ role, updatedAt, ...row }) => ({
+  return rows.map(({ role, updatedAt, linkAccess, project, ...row }) => ({
     ...row,
+    project: role ? project : null,
     updatedAt: updatedAt.toISOString(),
-    can: boardPermissions({ createdById: row.createdBy.id }, { ...actor, role }),
+    can: boardPermissions({ createdById: row.createdBy.id, linkAccess }, actor, role),
   }));
 }
 
@@ -103,7 +114,7 @@ export async function saveBoardFile(
   { mimeType, dataURL }: BoardFile,
 ): Promise<void> {
   const board = await getBoard(db, actor, id);
-  if (!board.can.draw) throw forbidden('Guests can look at whiteboards, but not draw on them.');
+  if (!board.can.draw) throw forbidden('You can look at this whiteboard, but not draw on it.');
   await db.transaction(async (tx) => {
     // One at a time, so that pictures added together can't pass the limit.
     const [held] = await tx.select({ id: boards.id }).from(boards).where(eq(boards.id, id)).for('update');

@@ -22,7 +22,8 @@ export function projectRoutes(db: Db, { live }: { live: LiveBoards }) {
     })
     .delete('/:projectId', async (c) => {
       await deleteProject(db, c.var.actor, projectIdFrom(c), await readBody(c, confirmProjectSchema));
-      await live.recheck((connection) => connection.projectId === projectIdFrom(c));
+      // People who came by a link don't know their project, so all of them are checked.
+      await live.recheck(({ projectId }) => projectId === null || projectId === projectIdFrom(c));
       return c.body(null, 204);
     })
     .delete('/:projectId/tasks', async (c) => {

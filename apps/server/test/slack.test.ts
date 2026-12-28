@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { botMention, createSection, personLink, type Section } from '@cadence/contracts';
-import { isNotNull, ne } from 'drizzle-orm';
-import { outbox, projectMembers, projects, slackChannels, tasks } from '../src/db/schema.ts';
+import { eq, isNotNull, ne } from 'drizzle-orm';
+import { boardInvites, boards, outbox, projectMembers, projects, slackChannels, tasks } from '../src/db/schema.ts';
 import { deliverNext } from '../src/modules/notices/delivery.ts';
 import { createSlack } from '../src/modules/slack/index.ts';
 import { startFakeSlack } from './fake-slack.ts';
@@ -278,6 +278,38 @@ describe('a project where the bot is off', () => {
     } finally {
       await t.db.update(projects).set({ botMode: 'auto_remind' });
     }
+  });
+});
+
+describe('whiteboard invitations', () => {
+  test('arrive with a button that opens the board, unless they have left the project', async () => {
+    const [board] = await t.db
+      .insert(boards)
+      .values({ projectId: project.id, name: 'Flow <!channel>', createdById: neha.id })
+      .returning();
+    const invite = async () => {
+      const [row] = await t.db
+        .insert(boardInvites)
+        .values({ boardId: board!.id, userId: aarav.id, invitedById: neha.id })
+        .returning();
+      await t.db.insert(outbox).values({ boardInviteId: row!.id });
+    };
+    await invite();
+    await deliver();
+    const message = await slack.next('chat.postMessage');
+    expect(message.channel).toBe('UAarav');
+    expect(message.text).toContain('Neha invited you to a whiteboard.');
+    expect(JSON.stringify(message)).not.toContain('<!channel>');
+    expect(button(message, 'open')?.url).toBe(`${webOrigin}/boards/${board!.id}`);
+
+    const isAarav = eq(projectMembers.userId, aarav.id);
+    const [membership] = await t.db.delete(projectMembers).where(isAarav).returning();
+    slack.calls.length = 0;
+    await invite();
+    await deliver();
+    expect(slack.calls.filter((call) => call.method === 'chat.postMessage')).toEqual([]);
+    expect(await t.db.select().from(outbox)).toEqual([]);
+    await t.db.insert(projectMembers).values(membership!);
   });
 });
 

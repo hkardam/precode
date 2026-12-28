@@ -2,6 +2,7 @@ import {
   activityKindSchema,
   botModeSchema,
   channelKindSchema,
+  linkAccessSchema,
   commentKindSchema,
   noteKindSchema,
   projectRoleSchema,
@@ -39,6 +40,7 @@ export const activityKindEnum = pgEnum('activity_kind', values(activityKindSchem
 
 export const botModeEnum = pgEnum('bot_mode', values(botModeSchema.options));
 export const channelKindEnum = pgEnum('channel_kind', values(channelKindSchema.options));
+export const linkAccessEnum = pgEnum('link_access', values(linkAccessSchema.options));
 export const trackerProviderEnum = pgEnum('tracker_provider', values(trackerProviderSchema.options));
 
 const id = () => uuid().primaryKey().defaultRandom();
@@ -285,13 +287,58 @@ export const boards = pgTable(
     name: text().notNull(),
     /** A JSON array of Excalidraw shapes. Not jsonb, which refuses some text that people can type. */
     elements: text().notNull().default('[]'),
+    /** What the board's link lets people do. All three are null while there is no link. */
+    linkAccess: linkAccessEnum(),
+    /** SHA-256 of the secret in the link, to find the board with. */
+    linkHash: text().unique(),
+    /** The secret itself, sealed (lib/seal.ts), so the link can be shown again. */
+    linkSealed: text(),
     createdById: uuid()
       .notNull()
       .references(() => users.id),
     updatedAt: at().notNull().defaultNow(),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.projectId)],
+  (t) => [
+    index().on(t.projectId),
+    check('link_is_whole', sql`num_nonnulls(${t.linkAccess}, ${t.linkHash}, ${t.linkSealed}) in (0, 3)`),
+  ],
+);
+
+/** People who opened a board with its current link. A new link starts with nobody. */
+export const boardGuests = pgTable(
+  'board_guests',
+  {
+    boardId: uuid()
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Set for people who may not use this link again. */
+    removedAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.boardId, t.userId] }), index().on(t.userId)],
+);
+
+/** Someone asked a member of the project to come to a board. */
+export const boardInvites = pgTable(
+  'board_invites',
+  {
+    id: id(),
+    boardId: uuid()
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    invitedById: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.boardId)],
 );
 
 /** Pictures on a whiteboard. Excalidraw names them after their content, so they never change. */
@@ -441,6 +488,7 @@ export const outbox = pgTable(
     commentId: uuid().references(() => comments.id, { onDelete: 'cascade' }),
     noteId: uuid().references(() => notes.id, { onDelete: 'cascade' }),
     noteReplyId: uuid().references(() => noteReplies.id, { onDelete: 'cascade' }),
+    boardInviteId: uuid().references(() => boardInvites.id, { onDelete: 'cascade' }),
     /** Set for the daily reminder of a project. */
     remindProjectId: uuid().references(() => projects.id, { onDelete: 'cascade' }),
     /** Who already got the message, so a retry skips them. */
@@ -453,7 +501,7 @@ export const outbox = pgTable(
     index().on(t.availableAt),
     check(
       'one_source',
-      sql`num_nonnulls(${t.activityId}, ${t.commentId}, ${t.noteId}, ${t.noteReplyId}, ${t.remindProjectId}) = 1`,
+      sql`num_nonnulls(${t.activityId}, ${t.commentId}, ${t.noteId}, ${t.noteReplyId}, ${t.boardInviteId}, ${t.remindProjectId}) = 1`,
     ),
   ],
 );
