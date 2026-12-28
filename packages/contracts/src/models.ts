@@ -70,6 +70,8 @@ export const taskSummarySchema = z.object({
   labels: z.array(z.string()),
   repos: z.array(z.string()),
   branch: z.string().nullable(),
+  /** Where the task came from, if it was imported from another tracker. */
+  sourceUrl: z.string().nullable(),
   createdAt: timestamp,
   submittedAt: timestamp.nullable(),
   approvedAt: timestamp.nullable(),
@@ -81,6 +83,10 @@ export type TaskSummary = z.infer<typeof taskSummarySchema>;
 
 export const noteKindSchema = z.enum(['question', 'suggestion']);
 export type NoteKind = z.infer<typeof noteKindSchema>;
+
+/** An answer to a note, a comment or a change request. */
+export const replySchema = z.object({ id: z.uuid(), author: userRefSchema, text: z.string(), createdAt: timestamp });
+export type Reply = z.infer<typeof replySchema>;
 
 export const noteSchema = z.object({
   id: z.uuid(),
@@ -94,18 +100,25 @@ export const noteSchema = z.object({
   before: z.string().nullable(),
   createdAt: timestamp,
   resolved: z.enum(['resolved', 'applied']).nullable(),
-  replies: z.array(
-    z.object({ id: z.uuid(), author: userRefSchema, text: z.string(), createdAt: timestamp }),
-  ),
+  replies: z.array(replySchema),
   can: z.object({ resolve: z.boolean(), apply: z.boolean() }),
 });
 export type Note = z.infer<typeof noteSchema>;
 
+/** A change request is what the reviewer wrote when asking for changes. It stays open until someone resolves it. */
+export const commentKindSchema = z.enum(['comment', 'change_request']);
+export type CommentKind = z.infer<typeof commentKindSchema>;
+
 export const commentSchema = z.object({
   id: z.uuid(),
+  kind: commentKindSchema,
   author: userRefSchema,
   text: z.string(),
   createdAt: timestamp,
+  /** Change requests only. */
+  resolvedAt: timestamp.nullable(),
+  replies: z.array(replySchema),
+  can: z.object({ resolve: z.boolean() }),
 });
 export type Comment = z.infer<typeof commentSchema>;
 
@@ -126,6 +139,7 @@ export const activityKindSchema = z.enum([
   'change_suggested',
   'note_resolved',
   'suggestion_applied',
+  'request_resolved',
 ]);
 export type ActivityKind = z.infer<typeof activityKindSchema>;
 
@@ -138,6 +152,13 @@ export const activitySchema = z.object({
   createdAt: timestamp,
 });
 export type Activity = z.infer<typeof activitySchema>;
+
+/** Newest first. */
+export const activityPageSchema = z.object({
+  entries: z.array(activitySchema.extend({ taskTitle: z.string() })),
+  hasMore: z.boolean(),
+});
+export type ActivityPage = z.infer<typeof activityPageSchema>;
 
 /** Reads after the actor's name: "Neha S. approved the solution". Shared by the web app and bots. */
 export function describeActivity(activity: Pick<Activity, 'kind' | 'detail'>): string {
@@ -175,8 +196,13 @@ export function describeActivity(activity: Pick<Activity, 'kind' | 'detail'>): s
       return `resolved a note${on}`;
     case 'suggestion_applied':
       return `applied a suggestion${on}`;
+    case 'request_resolved':
+      return 'resolved a change request';
   }
 }
+
+export const openChangeRequests = ({ comments }: Pick<TaskDetail, 'comments'>): Comment[] =>
+  comments.filter((comment) => comment.kind === 'change_request' && comment.resolvedAt === null);
 
 /** Decided by the server, so no app has to repeat the permission rules. */
 export const taskPermissionsSchema = z.object({

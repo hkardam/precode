@@ -1,9 +1,9 @@
 import { createTaskSchema, messageSchema, taskFilterSchema, updateTaskSchema } from '@cadence/contracts';
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.ts';
-import { readBody, type AppEnv } from '../../lib/http.ts';
+import { idFrom, readBody, type AppEnv } from '../../lib/http.ts';
 import { getTask, numberFrom } from './repository.ts';
-import { addComment, createTask, listTasks, updateTask } from './service.ts';
+import { addComment, createTask, listTasks, replyToComment, resolveChangeRequest, updateTask } from './service.ts';
 
 export function taskRoutes(db: Db) {
   return new Hono<AppEnv>()
@@ -15,5 +15,18 @@ export function taskRoutes(db: Db) {
     )
     .post('/:key/comments', async (c) =>
       c.json(await addComment(db, c.var.actor, c.req.param('key'), await readBody(c, messageSchema)), 201),
+    );
+}
+
+export function commentRoutes(db: Db) {
+  return new Hono<AppEnv>()
+    .post('/:id/replies', async (c) =>
+      c.json(
+        await replyToComment(db, c.var.actor, idFrom(c.req.param('id'), 'Comment'), await readBody(c, messageSchema)),
+        201,
+      ),
+    )
+    .post('/:id/resolve', async (c) =>
+      c.json(await resolveChangeRequest(db, c.var.actor, idFrom(c.req.param('id'), 'Comment'))),
     );
 }

@@ -129,7 +129,8 @@
   min-width: 0;
   max-width: 1320px;
   width: 100%;
-  animation: page-pop .42s cubic-bezier(.2,.75,.25,1) both;
+  /* Not "both": a transform that stays would trap the full screen solution inside this element. */
+  animation: page-pop .42s cubic-bezier(.2,.75,.25,1) backwards;
 }
 
 .pc-pagehead {
@@ -1227,14 +1228,39 @@ input.sec__title:focus {
   font-size: 14px;
 }
 
-.note__replyform {
-  display: flex;
-  gap: var(--space-2);
+.note__replytext {
+  flex: 1;
+  min-width: 0;
 }
 
-.note__replyform .pc-input {
-  height: var(--control-sm);
-  font-size: 13px;
+.reply-open {
+  align-self: stretch;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-000);
+  color: var(--ink-muted);
+  font: 400 13px/18px var(--font-sans);
+  text-align: left;
+  cursor: text;
+}
+
+.reply-open:hover {
+  border-color: var(--border-strong);
+}
+
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.open-requests {
+  margin: 0;
+  padding-left: var(--space-5);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .note--form .pc-textarea {
@@ -1512,6 +1538,235 @@ html {
   overflow-wrap: anywhere;
 }
 
+/* Formatted text, both while reading and in the editor */
+.md {
+  overflow-wrap: anywhere;
+}
+
+.md > * {
+  margin: 0;
+}
+
+.md > * + * {
+  margin-top: var(--space-2);
+}
+
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 {
+  font: 600 15px/22px var(--font-sans);
+}
+
+.md h1 {
+  font-size: 18px;
+  line-height: 26px;
+}
+
+.md h2 {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.md ul, .md ol {
+  padding-left: var(--space-5);
+}
+
+.md li > p {
+  margin: 0;
+}
+
+.md ul[data-type=taskList] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.md ul[data-type=taskList] > li {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.md ul[data-type=taskList] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.md input[type=checkbox] {
+  accent-color: var(--brand);
+}
+
+.md code {
+  font: 400 .92em/1.4 var(--font-mono);
+  background: var(--surface-200);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.md pre {
+  padding: var(--space-3);
+  background: var(--surface-100);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+}
+
+.md pre code {
+  background: none;
+  padding: 0;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: normal;
+}
+
+.md blockquote {
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--border);
+  color: var(--ink-muted);
+}
+
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.md img {
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+
+.md table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.md th, .md td {
+  border: 1px solid var(--border);
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+}
+
+.md a {
+  color: var(--brand);
+}
+
+.md .reference {
+  font: 500 .92em/1.4 var(--font-mono);
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--brand-soft);
+  text-decoration: none;
+}
+
+.md a.reference:hover {
+  text-decoration: underline;
+}
+
+.md-editor {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-000);
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+
+.md-editor:has(.md-editor__text:focus) {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.md-editor--loading {
+  height: 154px;
+}
+
+.md-editor--small .md-editor__text {
+  min-height: 64px;
+}
+
+.md-editor--small.md-editor--loading {
+  height: 98px;
+}
+
+.md-editor__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.md-editor__bar [aria-pressed=true], .md-editor__bar [aria-expanded=true] {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.md-editor__link {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.md-editor__link .form-error {
+  grid-column: 1 / -1;
+}
+
+.md-editor__text {
+  min-height: 120px;
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-3);
+  font: 400 14px/22px var(--font-sans);
+  outline: none;
+}
+
+/* The frame around the editor shows the focus instead. */
+.pc-root .md-editor__text:focus-visible {
+  outline: none;
+}
+
+.md-editor__text p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.md-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  color: var(--ink);
+  overflow-y: auto;
+}
+
+.md-menu:not(:popover-open) {
+  display: none;
+}
+
+.md-menu > button {
+  flex: none;
+}
+
+.md-menu > button[aria-selected=true] {
+  background: var(--surface-200);
+}
+
+.md-menu__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-menu__none {
+  margin: 0;
+  padding: 6px var(--space-2);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -1751,6 +2006,86 @@ h3.sec__title {
   min-width: 0;
 }
 
+/* Project tabs are links, so each one has its own address */
+.project-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.project-tabs .pc-tab {
+  flex: none;
+  margin-bottom: 0;
+}
+
+.pc-tab[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--brand);
+}
+
+.project-tabs__mark {
+  margin-right: 6px;
+  font-size: 12px;
+}
+
+.day-head {
+  padding: var(--space-2) var(--space-4);
+  font: 600 12px/16px var(--font-sans);
+  color: var(--ink-muted);
+  background: var(--surface-200);
+}
+
+.activity {
+  overflow: hidden;
+}
+
+.activity__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.option {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.option input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--brand);
+  margin: 3px 0 0;
+}
+
+.option__text {
+  display: block;
+}
+
+.repo-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.repo-form .pc-input {
+  width: 220px;
+}
+
+.danger {
+  border-color: var(--rejected);
+}
+
 /* Phones: brand and account on one line, pages on the next */
 @media (max-width: 760px) {
   .pc-nav {
@@ -1789,5 +2124,189 @@ h3.sec__title {
   }
   .person .pc-list__meta > span:not(.person__email) {
     white-space: normal;
+  }
+}
+
+/* The task page's options */
+.view-menu .menu__list {
+  left: auto;
+  right: 0;
+}
+
+.menu__list > button .menu__unchecked {
+  visibility: hidden;
+}
+
+.review-box--pinned {
+  z-index: 10;
+  box-shadow: var(--shadow-raised);
+}
+
+.review-box__latest {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-box__latest b {
+  font-weight: 600;
+}
+
+/* What sticks below the pinned status has to leave room for it. */
+.gh {
+  --stick: var(--space-4);
+}
+
+.gh .gh-side {
+  top: var(--stick);
+}
+
+.sec {
+  scroll-margin-top: var(--stick);
+}
+
+.pad--full .sec {
+  scroll-margin-top: 56px;
+}
+
+/* On phones the navigation already sticks to the top. */
+@media (min-width: 861px) {
+  .review-box--pinned {
+    position: sticky;
+    top: var(--space-2);
+  }
+  .gh--pinned {
+    --stick: 112px;
+  }
+}
+
+.sec--found {
+  animation: found 1.6s ease-out;
+}
+
+@keyframes found { from { background: var(--brand-soft); } to { background: transparent; } }
+
+/* Split view: details in a strip, then the task and its review next to each other */
+.pc-main:has(.gh--split) {
+  max-width: 1680px;
+}
+
+.gh--split {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 34%);
+  gap: var(--space-4) var(--space-5);
+}
+
+.gh--split .gh-side {
+  grid-column: 1 / -1;
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0 var(--space-4);
+}
+
+.gh--split .pad__page {
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-8);
+}
+
+.review-panel {
+  position: sticky;
+  top: var(--stick);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - var(--stick) - var(--space-4));
+  background: var(--surface-000);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-raised);
+}
+
+.review-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.review-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  overflow-y: auto;
+}
+
+.review-panel__body > * {
+  flex: none;
+}
+
+.review-panel__item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.review-panel__where {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: 600 12px/18px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-panel__where:hover {
+  text-decoration: underline;
+}
+
+.review-panel__label {
+  font: 600 12px/18px var(--font-sans);
+  color: var(--ink-muted);
+}
+
+.split-tabs {
+  display: none;
+}
+
+/* Full screen keeps the review next to the solution. */
+@media (min-width: 1280px) {
+  .gh--split:has(.pad--full) .review-panel {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 45;
+    width: 400px;
+    max-height: none;
+    border-radius: 0;
+    border-width: 0 0 0 1px;
+  }
+  .gh--split .pad--full {
+    right: 400px;
+  }
+}
+
+@media (max-width: 1279px) {
+  .split-tabs {
+    display: block;
+  }
+  .gh--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gh--split:not(.gh--review) .review-panel, .gh--review > :not(.review-panel) {
+    display: none;
+  }
+  .review-panel {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .gh--split .pad__page {
+    padding: var(--space-4);
   }
 }

@@ -1,5 +1,14 @@
 import { z } from 'zod';
 import {
+  importResultSchema,
+  integrationsSchema,
+  type AddChannelInput,
+  type AddTrackerInput,
+  type BotSettings,
+  type ImportIssuesInput,
+} from './integrations.ts';
+import {
+  activityPageSchema,
   addPersonResultSchema,
   checkResultSchema,
   dashboardSchema,
@@ -14,9 +23,11 @@ import {
   tokenSchema,
 } from './models.ts';
 import type {
+  ActivityQuery,
   AddPersonInput,
   AtVersionInput,
   CheckInput,
+  ConfirmProjectInput,
   CreateNoteInput,
   CreateProjectInput,
   CreateTaskInput,
@@ -29,6 +40,7 @@ import type {
   TaskFilter,
   TokenLoginInput,
   UpdateMemberInput,
+  UpdateProjectInput,
   UpdateTaskInput,
 } from './requests.ts';
 
@@ -84,6 +96,13 @@ export function createClient({
 
   const task = (key: string) => `/tasks/${encodeURIComponent(key)}`;
   const project = (id: string) => `/projects/${encodeURIComponent(id)}`;
+  const search = (values: Record<string, string | undefined>) => {
+    const query = new URLSearchParams(
+      Object.entries(values).filter((entry): entry is [string, string] => Boolean(entry[1])),
+    );
+    return query.size ? `?${query}` : '';
+  };
+  const comment = (id: string) => `/comments/${encodeURIComponent(id)}`;
   const note = (id: string) => `/notes/${encodeURIComponent(id)}`;
 
   return {
@@ -101,6 +120,33 @@ export function createClient({
     dashboard: () => request('GET', '/dashboard', dashboardSchema),
     projects: () => request('GET', '/projects', z.array(projectSchema)),
     createProject: (input: CreateProjectInput) => request('POST', '/projects', projectSchema, input),
+    updateProject: (id: string, input: UpdateProjectInput) => request<void>('PATCH', project(id), null, input),
+    deleteProject: (id: string, input: ConfirmProjectInput) => request<void>('DELETE', project(id), null, input),
+    removeAllTasks: (id: string, input: ConfirmProjectInput) =>
+      request('DELETE', `${project(id)}/tasks`, z.object({ removed: z.number() }), input),
+    projectActivity: (id: string, query: ActivityQuery = {}) =>
+      request('GET', `${project(id)}/activity${search(query)}`, activityPageSchema),
+
+    integrations: (projectId: string) => request('GET', `${project(projectId)}/integrations`, integrationsSchema),
+    updateBot: (projectId: string, input: BotSettings) =>
+      request('PUT', `${project(projectId)}/bot`, integrationsSchema, input),
+    addChannel: (projectId: string, input: AddChannelInput) =>
+      request('POST', `${project(projectId)}/channels`, integrationsSchema, input),
+    removeChannel: (projectId: string, id: string) =>
+      request('DELETE', `${project(projectId)}/channels/${encodeURIComponent(id)}`, integrationsSchema),
+    unlinkSlackApp: (projectId: string) =>
+      request('DELETE', `${project(projectId)}/slack-app`, integrationsSchema),
+    /** Returns the Google page where the calendar is approved. */
+    connectCalendar: (projectId: string) =>
+      request('POST', `${project(projectId)}/calendar`, z.object({ url: z.string() })),
+    disconnectCalendar: (projectId: string) =>
+      request('DELETE', `${project(projectId)}/calendar`, integrationsSchema),
+    addTracker: (projectId: string, input: AddTrackerInput) =>
+      request('POST', `${project(projectId)}/trackers`, integrationsSchema, input),
+    removeTracker: (projectId: string, id: string) =>
+      request('DELETE', `${project(projectId)}/trackers/${encodeURIComponent(id)}`, integrationsSchema),
+    importIssues: (projectId: string, trackerId: string, input: ImportIssuesInput) =>
+      request('POST', `${project(projectId)}/trackers/${encodeURIComponent(trackerId)}/import`, importResultSchema, input),
 
     members: (projectId: string) => request('GET', `${project(projectId)}/members`, z.array(memberSchema)),
     addPerson: (projectId: string, input: AddPersonInput) =>
@@ -116,17 +162,15 @@ export function createClient({
     acceptInvite: (secret: string) =>
       request('POST', `/invites/${encodeURIComponent(secret)}/accept`, z.object({ projectId: z.uuid() })),
 
-    tasks: (filter: TaskFilter = {}) => {
-      const query = new URLSearchParams(
-        Object.entries(filter).filter((entry): entry is [string, string] => Boolean(entry[1])),
-      );
-      return request('GET', `/tasks${query.size ? `?${query}` : ''}`, z.array(taskSummarySchema));
-    },
+    tasks: (filter: TaskFilter = {}) => request('GET', `/tasks${search(filter)}`, z.array(taskSummarySchema)),
     task: (key: string) => request('GET', task(key), taskDetailSchema),
     createTask: (input: CreateTaskInput) => request('POST', '/tasks', taskDetailSchema, input),
     updateTask: (key: string, input: UpdateTaskInput) => request('PATCH', task(key), taskDetailSchema, input),
     addComment: (key: string, input: MessageInput) =>
       request('POST', `${task(key)}/comments`, taskDetailSchema, input),
+    replyToComment: (id: string, input: MessageInput) =>
+      request('POST', `${comment(id)}/replies`, taskDetailSchema, input),
+    resolveChangeRequest: (id: string) => request('POST', `${comment(id)}/resolve`, taskDetailSchema),
 
     saveSolution: (key: string, input: SaveSolutionInput) =>
       request('PUT', `${task(key)}/solution`, taskDetailSchema, input),

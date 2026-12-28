@@ -2,16 +2,28 @@ import { sectionTypeLabels, type NoteKind, type TaskDetail } from '@cadence/cont
 import { Button, EmptyState } from '@cadence/ui';
 import { useState } from 'react';
 import { NoteForm } from './Notes.tsx';
-import { OrphanedNotes, PadFrame, SectionNotes, SectionTag } from './PadFrame.tsx';
+import { OrphanedNotes, PadFrame, sectionElementId, SectionNotes, SectionTag } from './PadFrame.tsx';
 import { SectionView } from './SectionView.tsx';
-import { SolutionEditor } from './SolutionEditor.tsx';
+import { SolutionEditor, type SaveRef } from './SolutionEditor.tsx';
 
-/** The solution, pinned to the top of the task: an editor for its author, a review copy for everyone else. */
-export function SolutionPad({ task }: { task: TaskDetail }) {
-  return task.can.editSolution ? <SolutionEditor task={task} /> : <SolutionReader task={task} />;
+export interface SolutionPadProps {
+  task: TaskDetail;
+  /** Off when the notes are shown next to the solution instead. */
+  showNotes: boolean;
+  /** Filled while the solution can be edited: saves what is on screen and returns its version. */
+  saveRef: SaveRef;
 }
 
-function SolutionReader({ task }: { task: TaskDetail }) {
+/** The solution, pinned to the top of the task: an editor for its author, a review copy for everyone else. */
+export function SolutionPad({ task, showNotes, saveRef }: SolutionPadProps) {
+  return task.can.editSolution ? (
+    <SolutionEditor task={task} showNotes={showNotes} saveRef={saveRef} />
+  ) : (
+    <SolutionReader task={task} showNotes={showNotes} />
+  );
+}
+
+function SolutionReader({ task, showNotes }: { task: TaskDetail; showNotes: boolean }) {
   const [writing, setWriting] = useState<{ sectionId: string; kind: NoteKind } | null>(null);
   return (
     <PadFrame task={task}>
@@ -21,7 +33,7 @@ function SolutionReader({ task }: { task: TaskDetail }) {
         </EmptyState>
       )}
       {task.sections.map((section) => (
-        <section key={section.id} className="sec" aria-label={section.title || sectionTypeLabels[section.type]}>
+        <section key={section.id} id={sectionElementId(section.id)} className="sec" tabIndex={-1} aria-label={section.title || sectionTypeLabels[section.type]}>
           <div className="sec__main">
             <div className="sec__head">
               <h3 className="sec__title">{section.title || sectionTypeLabels[section.type]}</h3>
@@ -51,7 +63,7 @@ function SolutionReader({ task }: { task: TaskDetail }) {
             <div className="sec__body">
               <SectionView section={section} />
             </div>
-            <SectionNotes task={task} sectionId={section.id}>
+            <SectionNotes task={task} sectionId={section.id} showNotes={showNotes}>
               {task.can.addNotes && writing?.sectionId === section.id && (
                 <NoteForm
                   key={writing.kind}
@@ -65,7 +77,7 @@ function SolutionReader({ task }: { task: TaskDetail }) {
           </div>
         </section>
       ))}
-      <OrphanedNotes task={task} sections={task.sections} />
+      {showNotes && <OrphanedNotes task={task} sections={task.sections} />}
     </PadFrame>
   );
 }

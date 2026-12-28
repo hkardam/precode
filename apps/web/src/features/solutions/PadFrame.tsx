@@ -6,6 +6,8 @@ import { StatusBadge } from '../../lib/status.tsx';
 import { NoteCard } from './Notes.tsx';
 import { sectionTypes } from './section-types.ts';
 
+export const sectionElementId = (sectionId: string) => `section-${sectionId}`;
+
 export interface PadFrameProps {
   task: TaskDetail;
   /** Replaces the "last edited" time while writing. */
@@ -100,17 +102,18 @@ export function SectionTag({ section, notes }: { section: Section; notes: Note[]
 interface SectionNotesProps {
   task: TaskDetail;
   sectionId: string;
+  showNotes: boolean;
   saveFirst?: () => Promise<number>;
   children?: ReactNode;
 }
 
-export function SectionNotes({ task, sectionId, saveFirst, children }: SectionNotesProps) {
-  const notes = task.notes.filter((note) => note.sectionId === sectionId);
+export function SectionNotes({ task, sectionId, showNotes, saveFirst, children }: SectionNotesProps) {
+  const notes = showNotes ? task.notes.filter((note) => note.sectionId === sectionId) : [];
   if (!notes.length && !children) return null;
   return (
     <div className="notes">
       {notes.map((note) => (
-        <NoteCard key={note.id} taskKey={task.key} note={note} saveFirst={saveFirst} />
+        <NoteCard key={note.id} task={task} note={note} saveFirst={saveFirst} />
       ))}
       {children}
     </div>
@@ -129,7 +132,7 @@ export function OrphanedNotes({ task, sections }: { task: TaskDetail; sections: 
           {orphans.map((note) => (
             <div key={note.id} className="stack-sm">
               <span className="hint">On “{note.sectionTitle}”</span>
-              <NoteCard taskKey={task.key} note={note} />
+              <NoteCard task={task} note={note} />
             </div>
           ))}
         </div>

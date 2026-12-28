@@ -3,7 +3,13 @@ import { SignInPage } from '../features/auth/SignInPage.tsx';
 import { SignUpPage } from '../features/auth/SignUpPage.tsx';
 import { DashboardPage } from '../features/dashboard/DashboardPage.tsx';
 import { JoinPage } from '../features/projects/JoinPage.tsx';
+import { ProjectActivity } from '../features/projects/ProjectActivity.tsx';
+import { ProjectCadence } from '../features/projects/ProjectCadence.tsx';
+import { ProjectIntegrations } from '../features/projects/ProjectIntegrations.tsx';
+import { ProjectIssues } from '../features/projects/ProjectIssues.tsx';
+import { ProjectOverview } from '../features/projects/ProjectOverview.tsx';
 import { ProjectPage } from '../features/projects/ProjectPage.tsx';
+import { ProjectSettings } from '../features/projects/ProjectSettings.tsx';
 import { ProjectsPage } from '../features/projects/ProjectsPage.tsx';
 import { TaskPage } from '../features/tasks/TaskPage.tsx';
 import { TasksPage } from '../features/tasks/TasksPage.tsx';
@@ -24,7 +30,18 @@ export const router = createBrowserRouter([
           { path: '/tasks', element: <TasksPage /> },
           { path: '/tasks/:key', element: <TaskPage /> },
           { path: '/projects', element: <ProjectsPage /> },
-          { path: '/projects/:id', element: <ProjectPage /> },
+          {
+            path: '/projects/:id',
+            element: <ProjectPage />,
+            children: [
+              { index: true, element: <ProjectOverview /> },
+              { path: 'issues', element: <ProjectIssues /> },
+              { path: 'activity', element: <ProjectActivity /> },
+              { path: 'cadence', element: <ProjectCadence /> },
+              { path: 'integrations', element: <ProjectIntegrations /> },
+              { path: 'settings', element: <ProjectSettings /> },
+            ],
+          },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

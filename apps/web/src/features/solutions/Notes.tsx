@@ -3,8 +3,9 @@ import { Avatar, Badge, Button, Field, Icon } from '@cadence/ui';
 import { useState, type FormEvent } from 'react';
 import { api, useTaskChange } from '../../lib/api.ts';
 import { timeAgo } from '../../lib/format.ts';
-import { RichText } from '../../lib/RichText.tsx';
+import { MarkdownField, MarkdownText } from '../../lib/markdown/index.tsx';
 import { showToast } from '../../lib/toast.ts';
+import { Thread } from '../discussion/Thread.tsx';
 
 const kinds = {
   question: { label: 'Question', tone: 'review' },
@@ -12,16 +13,15 @@ const kinds = {
 } as const;
 
 export interface NoteCardProps {
-  taskKey: string;
+  task: TaskDetail;
   note: Note;
   /** Given while editing, so unsaved text reaches the server before a suggestion is applied to it. */
   saveFirst?: () => Promise<number>;
 }
 
-export function NoteCard({ taskKey, note, saveFirst }: NoteCardProps) {
-  const change = useTaskChange(taskKey);
+export function NoteCard({ task, note, saveFirst }: NoteCardProps) {
+  const change = useTaskChange(task.key);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [reply, setReply] = useState('');
   const { label, tone } = kinds[note.kind];
 
   if (note.resolved && !isExpanded) {
@@ -35,11 +35,6 @@ export function NoteCard({ taskKey, note, saveFirst }: NoteCardProps) {
         <span className="small">Show</span>
       </button>
     );
-  }
-
-  function onReply(event: FormEvent) {
-    event.preventDefault();
-    change.mutate(() => api.replyToNote(note.id, { text: reply }), { onSuccess: () => setReply('') });
   }
 
   return (
@@ -69,7 +64,7 @@ export function NoteCard({ taskKey, note, saveFirst }: NoteCardProps) {
           </Button>
         )}
       </div>
-      <RichText text={note.text} />
+      <MarkdownText text={note.text} />
       {note.proposed !== null && (
         <div className="sugg" role="group" aria-label="Suggested change">
           {note.before !== null && (
@@ -100,29 +95,11 @@ export function NoteCard({ taskKey, note, saveFirst }: NoteCardProps) {
           )}
         </div>
       )}
-      {note.replies.map((entry) => (
-        <div key={entry.id} className="note__reply">
-          <Avatar name={entry.author.name} size="sm" />
-          <div>
-            <b>{entry.author.name}</b> <span className="pc-muted small">{timeAgo(entry.createdAt)}</span>
-            <RichText text={entry.text} />
-          </div>
-        </div>
-      ))}
-      {!note.resolved && (
-        <form className="note__replyform" onSubmit={onReply}>
-          <input
-            className="pc-input"
-            aria-label="Reply"
-            placeholder="Reply…"
-            value={reply}
-            onChange={(event) => setReply(event.target.value)}
-          />
-          <Button type="submit" size="sm" disabled={!reply.trim() || change.isPending}>
-            Reply
-          </Button>
-        </form>
-      )}
+      <Thread
+        task={task}
+        replies={note.replies}
+        onReply={note.resolved ? undefined : (text) => api.replyToNote(note.id, { text })}
+      />
     </article>
   );
 }
@@ -144,6 +121,7 @@ export interface NoteFormProps {
 
 export function NoteForm({ task, section, kind, onClose }: NoteFormProps) {
   const change = useTaskChange(task.key);
+  const [text, setText] = useState('');
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -151,7 +129,7 @@ export function NoteForm({ task, section, kind, onClose }: NoteFormProps) {
     // Forms send line breaks as \r\n. Sections are stored with \n.
     const proposed = kind === 'suggestion' ? String(form.get('proposed')).replaceAll('\r\n', '\n') : null;
     change.mutate(
-      () => api.addNote(task.key, { sectionId: section.id, kind, text: String(form.get('text')), proposed }),
+      () => api.addNote(task.key, { sectionId: section.id, kind, text, proposed }),
       { onSuccess: onClose },
     );
   }
@@ -162,9 +140,15 @@ export function NoteForm({ task, section, kind, onClose }: NoteFormProps) {
         <Badge tone={kinds[kind].tone}>{kinds[kind].label}</Badge>
         <span className="pc-muted small">on “{section.title}”</span>
       </div>
-      <Field label={kind === 'question' ? 'What should the author clarify?' : 'Why this change?'}>
-        <textarea className="pc-textarea" name="text" required autoFocus />
-      </Field>
+      <MarkdownField
+        name="text"
+        label={kind === 'question' ? 'What should the author clarify?' : 'Why this change?'}
+        isSmall
+        autoFocus
+        hasBot
+        projectId={task.project.id}
+        onChange={setText}
+      />
       {kind === 'suggestion' && (
         <Field label={proposalLabels[section.type]}>
           <textarea
@@ -180,7 +164,7 @@ export function NoteForm({ task, section, kind, onClose }: NoteFormProps) {
         <Button variant="ghost" size="sm" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={change.isPending}>
+        <Button type="submit" size="sm" disabled={!text.trim() || change.isPending}>
           {kind === 'question' ? 'Add question' : 'Add suggestion'}
         </Button>
       </div>

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { personLink } from '@cadence/contracts';
 import { failure, startTestApp } from './harness.ts';
 
 let t: Awaited<ReturnType<typeof startTestApp>>;
@@ -105,7 +106,39 @@ describe('editing tasks', () => {
   });
 });
 
+describe('replies', () => {
+  test('belong to their comment, and answering a reply continues the same thread', async () => {
+    const task = await newTask();
+    const [comment] = (await dev.api.addComment(task.key, { text: 'Which map?' })).comments;
+    const [first] = (await guest.api.replyToComment(comment!.id, { text: 'Any' })).comments[0]!.replies;
+    const { comments } = await lead.api.replyToComment(first!.id, { text: 'The free one' });
+    expect(comments).toHaveLength(1);
+    expect(comments[0]?.replies.map((reply) => [reply.author.name, reply.text])).toEqual([
+      ['Sam', 'Any'],
+      ['Neha', 'The free one'],
+    ]);
+    expect((await failure(dev.api.resolveChangeRequest(comment!.id))).status).toBe(400);
+  });
+
+  test('need access to the project', async () => {
+    const outsider = await t.addUser('Olga');
+    const task = await newTask();
+    const [comment] = (await dev.api.addComment(task.key, { text: 'Hi' })).comments;
+    expect((await failure(outsider.api.replyToComment(comment!.id, { text: 'Hi' }))).status).toBe(404);
+  });
+});
+
 describe('finding tasks', () => {
+  test('searches descriptions as they read, not as they are stored', async () => {
+    const description = `Rename snake\\_total in Array&lt;string&gt;, ask ${personLink({ id: dev.id, name: 'Zed' })}`;
+    const task = await newTask({ description });
+    const keys = async (search: string) => (await lead.api.tasks({ search })).map((x) => x.key);
+    expect(await keys('snake_total')).toEqual([task.key]);
+    expect(await keys('array<string>')).toEqual([task.key]);
+    expect(await keys('@zed')).toEqual([task.key]);
+    expect(await keys('(user:')).toEqual([]);
+  });
+
   test('filters by person, project and text, treating % and _ as plain characters', async () => {
     const other = await t.addProject({ reviewer: lead, developer: dev }, { name: 'Checkout SDK', repos: [] });
     const refund = await newTask({ title: 'Refund 100% of failed_orders', projectId: other.id, repos: [] });

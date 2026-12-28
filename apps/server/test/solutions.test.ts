@@ -32,6 +32,31 @@ async function submitted(body = 'Send a code on arrival.') {
   return dev.api.submit(key, { version: saved.version });
 }
 
+describe('change requests', () => {
+  test('stay open after submitting again, until someone involved resolves them', async () => {
+    const { key } = await submitted();
+    let task = await lead.api.requestChanges(key, { version: 1, text: 'Add an expiry.' });
+    const [request] = task.comments;
+    expect(request?.can.resolve).toBe(true);
+    expect((await otherLead.api.task(key)).comments[0]?.can.resolve).toBe(false);
+
+    await dev.api.submit(key, { version: 1 });
+    expect((await dev.api.task(key)).comments[0]?.resolvedAt).toBeNull();
+    expect((await failure(otherLead.api.resolveChangeRequest(request!.id))).status).toBe(403);
+    task = await dev.api.resolveChangeRequest(request!.id);
+    expect(task.comments[0]?.resolvedAt).not.toBeNull();
+    expect(task.activity.at(-1)?.kind).toBe('request_resolved');
+    expect((await failure(lead.api.resolveChangeRequest(request!.id))).code).toBe('request_closed');
+  });
+
+  test('are settled by approving', async () => {
+    const { key } = await submitted();
+    await lead.api.requestChanges(key, { version: 1, text: 'Add an expiry.' });
+    await dev.api.submit(key, { version: 1 });
+    expect((await lead.api.approve(key, { version: 1 })).comments[0]?.resolvedAt).not.toBeNull();
+  });
+});
+
 describe('from open to done', () => {
   test('write, submit, change, resubmit, approve, build, finish', async () => {
     const key = await newTask();
@@ -44,7 +69,12 @@ describe('from open to done', () => {
 
     task = await lead.api.requestChanges(key, { version: 1, text: 'Add an expiry.' });
     expect(task.status).toBe('changes');
-    expect(task.comments.at(-1)).toMatchObject({ text: 'Add an expiry.', author: { name: 'Neha' } });
+    expect(task.comments.at(-1)).toMatchObject({
+      kind: 'change_request',
+      text: 'Add an expiry.',
+      author: { name: 'Neha' },
+      resolvedAt: null,
+    });
 
     task = await dev.api.saveSolution(key, { version: 1, sections: [text('Expires in 10 minutes')] });
     expect(task.status).toBe('changes');

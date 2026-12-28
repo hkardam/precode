@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
 import { slackChannels } from '../../db/schema.ts';
 import { forbidden, invalid } from '../../lib/errors.ts';
+import { assertBotOn } from '../integrations/bot.ts';
 import { listProjects } from '../projects/service.ts';
 import type { Actor } from '../tasks/policy.ts';
 
@@ -24,6 +25,7 @@ export async function linkChannel(
   if (!project) throw forbidden(`Only maintainers of ${named[0]!.name} can choose which channel gets its updates.`);
   // Names are only unique per person, and guessing could post one client's work in another client's channel.
   if (another) throw invalid(`You maintain several projects called “${project.name}”, so I can’t tell which one to link.`);
+  await assertBotOn(db, project);
   await announce(project);
   await db
     .insert(slackChannels)

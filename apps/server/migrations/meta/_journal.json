@@ -36,6 +36,20 @@
       "when": 1798024257267,
       "tag": "0004_drop_global_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798026440439,
+      "tag": "0005_project_integrations",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798444077206,
+      "tag": "0006_change_requests_and_replies",
+      "breakpoints": true
     }
   ]
 }

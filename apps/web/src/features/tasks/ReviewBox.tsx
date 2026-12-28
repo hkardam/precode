@@ -1,17 +1,18 @@
-import type { TaskDetail } from '@cadence/contracts';
-import { Button, Dialog, Field, Icon, type IconName, type Tone } from '@cadence/ui';
+import { describeActivity, openChangeRequests, type TaskDetail } from '@cadence/contracts';
+import { Button, Dialog, Icon, type IconName, type Tone } from '@cadence/ui';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, useTaskChange } from '../../lib/api.ts';
 import { dueLabel, plural, timeAgo } from '../../lib/format.ts';
+import { MarkdownField } from '../../lib/markdown/index.tsx';
 import { showToast } from '../../lib/toast.ts';
 
 /** Says where the task stands and offers the one or two things this person can do about it. */
-export function ReviewBox({ task }: { task: TaskDetail }) {
+export function ReviewBox({ task, isPinned = false }: { task: TaskDetail; isPinned?: boolean }) {
   const change = useTaskChange(task.key);
   const [isRequesting, setIsRequesting] = useState(false);
   const { can, assignee, reviewer } = task;
-  const openNotes = task.notes.filter((note) => !note.resolved).length;
-  const notes = openNotes ? ` · ${plural(openNotes, 'open review note')}` : '';
+  const open = task.notes.filter((note) => !note.resolved).length + openChangeRequests(task).length;
+  const notes = open ? ` · ${plural(open, 'open review item')}` : '';
 
   const act = (run: () => Promise<TaskDetail>, done: string) =>
     change.mutate(run, { onSuccess: () => showToast(done) });
@@ -129,14 +130,20 @@ export function ReviewBox({ task }: { task: TaskDetail }) {
   }
 
   const { tone, icon, title, detail, actions } = content();
+  const latest = isPinned ? task.activity.at(-1) : undefined;
   return (
-    <section className="review-box" aria-label="Status">
+    <section className={isPinned ? 'review-box review-box--pinned' : 'review-box'} aria-label="Status">
       <span className={`tl-ico tl-ico--${tone}`}>
         <Icon name={icon} />
       </span>
       <div className="review-box__text">
         <div className="body-strong">{title}</div>
         <div className="small pc-muted">{detail}</div>
+        {latest && (
+          <div className="small pc-muted review-box__latest">
+            Latest: <b>{latest.actor.name}</b> {describeActivity(latest)} · {timeAgo(latest.createdAt)}
+          </div>
+        )}
       </div>
       {actions && <div className="pc-row-flex">{actions}</div>}
       {isRequesting && <RequestChangesDialog task={task} onClose={() => setIsRequesting(false)} />}
@@ -146,10 +153,10 @@ export function ReviewBox({ task }: { task: TaskDetail }) {
 
 function RequestChangesDialog({ task, onClose }: { task: TaskDetail; onClose: () => void }) {
   const change = useTaskChange(task.key);
+  const [text, setText] = useState('');
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const text = String(new FormData(event.currentTarget).get('text'));
     change.mutate(() => api.requestChanges(task.key, { version: task.version, text }), {
       onSuccess: () => {
         showToast(`Changes requested. ${task.assignee.name} can edit the solution again.`);
@@ -168,22 +175,23 @@ function RequestChangesDialog({ task, onClose }: { task: TaskDetail; onClose: ()
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form="request-changes" variant="primary" disabled={change.isPending}>
+          <Button type="submit" form="request-changes" variant="primary" disabled={!text.trim() || change.isPending}>
             Request changes
           </Button>
         </>
       }
     >
       <form id="request-changes" onSubmit={onSubmit}>
-        <Field label="What should change?" hint="This is posted as a comment on the task.">
-          <textarea
-            className="pc-textarea"
-            name="text"
-            required
-            autoFocus
-            placeholder="Say which section, and what a good answer looks like."
-          />
-        </Field>
+        <MarkdownField
+          name="text"
+          label="What should change?"
+          placeholder="Say which section, and what a good answer looks like."
+          autoFocus
+          hasBot
+          projectId={task.project.id}
+          onChange={setText}
+        />
+        <p className="hint">It stays open on the task until you or {task.assignee.name} resolve it.</p>
       </form>
     </Dialog>
   );

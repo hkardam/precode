@@ -27,6 +27,15 @@ export function dueLabel(dueOn: string | null, isDone = false, today = new Date(
   return `due ${label}`;
 }
 
+/** For headings above what happened on a day. */
+export function dayLabel(day: string, today = new Date()): string {
+  if (day === isoDay(today)) return 'Today';
+  if (day === isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1))) return 'Yesterday';
+  const date = new Date(`${day}T00:00:00`);
+  const year = date.getFullYear() === today.getFullYear() ? '' : ` ${date.getFullYear()}`;
+  return `${dayName.format(date)} ${date.getDate()} ${monthName.format(date)}${year}`;
+}
+
 export function isoDay(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;

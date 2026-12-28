@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { projectRoleSchema } from './enums.ts';
+import { timeZoneSchema } from './integrations.ts';
 import { dateSchema, noteKindSchema } from './models.ts';
 import { sectionsSchema } from './sections.ts';
 
@@ -39,8 +40,31 @@ export const createProjectSchema = z.object({
   client: z.string().trim().max(120).default(''),
   description: z.string().trim().max(2000).default(''),
   repos: z.array(z.string().trim().min(1).max(120)).max(50).default([]),
+  /** Decides when reminders go out. */
+  timeZone: timeZoneSchema.default('UTC'),
 });
 export type CreateProjectInput = z.input<typeof createProjectSchema>;
+
+export const updateProjectSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    client: z.string().trim().max(120),
+    description: z.string().trim().max(2000),
+    repos: z.array(z.string().trim().min(1).max(120)).max(50),
+  })
+  .partial();
+export type UpdateProjectInput = z.input<typeof updateProjectSchema>;
+
+/** For what can't be undone. The name shows that the right project is meant. */
+export const confirmProjectSchema = z.object({ confirmName: z.string().max(200) });
+export type ConfirmProjectInput = z.input<typeof confirmProjectSchema>;
+
+export const activityQuerySchema = z.object({
+  /** The last entry already shown. */
+  before: z.uuid().optional(),
+  actorId: z.uuid().optional(),
+});
+export type ActivityQuery = z.input<typeof activityQuerySchema>;
 
 export const addPersonSchema = z.object({ email, role: projectRoleSchema });
 export type AddPersonInput = z.input<typeof addPersonSchema>;

@@ -1,9 +1,13 @@
 import {
   activityKindSchema,
+  botModeSchema,
+  channelKindSchema,
+  commentKindSchema,
   noteKindSchema,
   projectRoleSchema,
   taskStatusSchema,
   tokenScopeSchema,
+  trackerProviderSchema,
   type Section,
 } from '@cadence/contracts';
 import { sql } from 'drizzle-orm';
@@ -21,6 +25,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const values = <T extends string>(options: readonly T[]) => options as [T, ...T[]];
@@ -28,8 +33,13 @@ const values = <T extends string>(options: readonly T[]) => options as [T, ...T[
 export const projectRoleEnum = pgEnum('project_role', values(projectRoleSchema.options));
 export const taskStatusEnum = pgEnum('task_status', values(taskStatusSchema.options));
 export const noteKindEnum = pgEnum('note_kind', values(noteKindSchema.options));
+export const commentKindEnum = pgEnum('comment_kind', values(commentKindSchema.options));
 export const tokenScopeEnum = pgEnum('token_scope', values(tokenScopeSchema.options));
 export const activityKindEnum = pgEnum('activity_kind', values(activityKindSchema.options));
+
+export const botModeEnum = pgEnum('bot_mode', values(botModeSchema.options));
+export const channelKindEnum = pgEnum('channel_kind', values(channelKindSchema.options));
+export const trackerProviderEnum = pgEnum('tracker_provider', values(trackerProviderSchema.options));
 
 const id = () => uuid().primaryKey().defaultRandom();
 const at = () => timestamp({ withTimezone: true });
@@ -86,6 +96,11 @@ export const projects = pgTable('projects', {
   client: text().notNull().default(''),
   description: text().notNull().default(''),
   repos: text().array().notNull().default([]),
+  botMode: botModeEnum().notNull().default('auto_remind'),
+  remindHour: integer().notNull().default(9),
+  timeZone: text().notNull().default('UTC'),
+  /** The project's own calendar day, so a reminder goes out once a day. */
+  lastRemindedOn: date(),
   createdAt: createdAt(),
 });
 
@@ -135,6 +150,66 @@ export const slackChannels = pgTable('slack_channels', {
   createdAt: createdAt(),
 });
 
+/** Chat channels reached through a webhook address. Whoever has the address can post, so it is sealed (lib/seal.ts). */
+export const channels = pgTable(
+  'channels',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    kind: channelKindEnum().notNull(),
+    name: text().notNull(),
+    webhookSealed: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.projectId)],
+);
+
+/** A Google calendar that Cadence made for a project and keeps filled with due dates. */
+export const calendars = pgTable('calendars', {
+  projectId: uuid()
+    .primaryKey()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  connectedById: uuid()
+    .notNull()
+    .references(() => users.id),
+  calendarId: text().notNull(),
+  refreshTokenSealed: text().notNull(),
+  syncedAt: at(),
+  problem: text(),
+  createdAt: createdAt(),
+});
+
+/** What the calendar shows now. Kept apart from tasks, so an event can still be removed after its task is gone. */
+export const calendarEvents = pgTable(
+  'calendar_events',
+  {
+    projectId: uuid()
+      .notNull()
+      .references(() => calendars.projectId, { onDelete: 'cascade' }),
+    taskNumber: integer().notNull(),
+    content: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.taskNumber] })],
+);
+
+export const trackers = pgTable(
+  'trackers',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    provider: trackerProviderEnum().notNull(),
+    path: text().notNull(),
+    tokenSealed: text(),
+    importedAt: at(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('trackers_repo_key').on(t.projectId, t.provider, sql`lower(${t.path})`)],
+);
+
 export const tasks = pgTable(
   'tasks',
   {
@@ -159,6 +234,8 @@ export const tasks = pgTable(
     labels: text().array().notNull().default([]),
     repos: text().array().notNull().default([]),
     branch: text(),
+    /** The issue this was imported from. */
+    sourceUrl: text(),
     sections: jsonb().$type<Section[]>().notNull().default([]),
     version: integer().notNull().default(0),
     savedAt: at(),
@@ -170,6 +247,7 @@ export const tasks = pgTable(
   },
   (t) => [
     index().on(t.projectId),
+    uniqueIndex().on(t.projectId, t.sourceUrl),
     index().on(t.assigneeId, t.status),
     index().on(t.reviewerId, t.status),
     check('reviewer_is_not_assignee', sql`${t.reviewerId} <> ${t.assigneeId}`),
@@ -225,10 +303,15 @@ export const comments = pgTable(
   {
     id: id(),
     taskNumber: taskNumber(),
+    /** Set for replies. Replies have none of their own. */
+    parentId: uuid().references((): AnyPgColumn => comments.id, { onDelete: 'cascade' }),
+    kind: commentKindEnum().notNull().default('comment'),
     authorId: uuid()
       .notNull()
       .references(() => users.id),
     text: text().notNull(),
+    /** Change requests only. */
+    resolvedAt: at(),
     createdAt: createdAt(),
   },
   (t) => [index().on(t.taskNumber)],
@@ -257,11 +340,21 @@ export const outbox = pgTable(
     id: integer().primaryKey().generatedAlwaysAsIdentity(),
     activityId: uuid().references(() => activity.id, { onDelete: 'cascade' }),
     commentId: uuid().references(() => comments.id, { onDelete: 'cascade' }),
+    noteId: uuid().references(() => notes.id, { onDelete: 'cascade' }),
+    noteReplyId: uuid().references(() => noteReplies.id, { onDelete: 'cascade' }),
+    /** Set for the daily reminder of a project. */
+    remindProjectId: uuid().references(() => projects.id, { onDelete: 'cascade' }),
     /** Who already got the message, so a retry skips them. */
     sentTo: text().array().notNull().default([]),
     attempts: integer().notNull().default(0),
     availableAt: at().notNull().defaultNow(),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.availableAt), check('one_source', sql`num_nonnulls(${t.activityId}, ${t.commentId}) = 1`)],
+  (t) => [
+    index().on(t.availableAt),
+    check(
+      'one_source',
+      sql`num_nonnulls(${t.activityId}, ${t.commentId}, ${t.noteId}, ${t.noteReplyId}, ${t.remindProjectId}) = 1`,
+    ),
+  ],
 );

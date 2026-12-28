@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router';
 import { api, messageOf, queries, storeTask } from '../../lib/api.ts';
 import { isoDay, plural, splitList } from '../../lib/format.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
+import { MarkdownField } from '../../lib/markdown/index.tsx';
 import { showToast } from '../../lib/toast.ts';
 import { useMe } from '../auth/useMe.ts';
 
@@ -107,13 +108,12 @@ function NewTaskForm({ projects, projectId: preset, onCreate }: NewTaskFormProps
       <Field label="Title">
         <input className="pc-input" name="title" required maxLength={200} placeholder="What needs a solution?" autoFocus />
       </Field>
-      <Field label="Description">
-        <textarea
-          className="pc-textarea"
-          name="description"
-          placeholder="The problem, the constraints, and what a good solution covers."
-        />
-      </Field>
+      <MarkdownField
+        name="description"
+        label="Description"
+        placeholder="The problem, the constraints, and what a good solution covers. Type @ for people, # for tasks."
+        projectId={projectId}
+      />
       <div className="field-row">
         <Field label="Project">
           <select className="pc-select pc-select--md" value={projectId} onChange={(e) => chooseProject(e.target.value)}>

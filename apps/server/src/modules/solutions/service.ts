@@ -10,11 +10,12 @@ import {
   type Section,
   type TaskDetail,
 } from '@cadence/contracts';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
 import { comments, noteReplies, notes, tasks } from '../../db/schema.ts';
 import { conflict, forbidden, invalid, notFound } from '../../lib/errors.ts';
+import { queueWriting } from '../notices/outbox.ts';
 import { branchName } from '../tasks/branch.ts';
 import { assertCan, assertVersion } from '../tasks/guards.ts';
 import type { Actor, ProjectActor } from '../tasks/policy.ts';
@@ -81,6 +82,11 @@ export function approveSolution(db: Db, actor: Actor, key: string, { version }: 
     assertCan(task, member, 'review', 'approve this solution');
     assertVersion(task, version);
     await updateTaskRow(tx, task, { status: 'approved', approvedAt: new Date(), approvedById: actor.id });
+    // Approving says the requested changes are good now.
+    await tx
+      .update(comments)
+      .set({ resolvedAt: new Date() })
+      .where(and(eq(comments.taskNumber, task.number), eq(comments.kind, 'change_request'), isNull(comments.resolvedAt)));
     await record(tx, task.number, actor, 'approved');
   });
 }
@@ -90,7 +96,7 @@ export function requestChanges(db: Db, actor: Actor, key: string, input: z.outpu
     assertCan(task, member, 'review', 'request changes on this solution');
     assertVersion(task, input.version);
     await updateTaskRow(tx, task, { status: 'changes' });
-    await tx.insert(comments).values({ taskNumber: task.number, authorId: actor.id, text: input.text });
+    await tx.insert(comments).values({ taskNumber: task.number, kind: 'change_request', authorId: actor.id, text: input.text });
     await record(tx, task.number, actor, 'changes_requested');
   });
 }
@@ -125,15 +131,19 @@ export function addNote(db: Db, actor: Actor, key: string, input: z.output<typeo
     assertCan(task, member, 'addNotes', 'add review notes to this solution');
     const section = task.sections.find((s) => s.id === input.sectionId);
     if (!section) throw conflict('section_gone', 'That section was removed. Reload to see the latest version.');
-    await tx.insert(notes).values({
-      taskNumber: task.number,
-      sectionId: section.id,
-      sectionTitle: section.title,
-      kind: input.kind,
-      authorId: actor.id,
-      text: input.text,
-      proposed: input.proposed,
-    });
+    const [note] = await tx
+      .insert(notes)
+      .values({
+        taskNumber: task.number,
+        sectionId: section.id,
+        sectionTitle: section.title,
+        kind: input.kind,
+        authorId: actor.id,
+        text: input.text,
+        proposed: input.proposed,
+      })
+      .returning({ id: notes.id });
+    if (note) await queueWriting(tx, { noteId: note.id });
     await record(
       tx,
       task.number,
@@ -174,7 +184,11 @@ async function closeNote(tx: Db, task: TaskRow, note: NoteRow, applied: boolean)
 export function replyToNote(db: Db, actor: Actor, noteId: string, { text }: z.output<typeof messageSchema>) {
   return changeNote(db, actor, noteId, async (tx, task, member, note) => {
     assertCan(task, member, 'comment', 'reply to this note');
-    await tx.insert(noteReplies).values({ noteId: note.id, authorId: actor.id, text });
+    const [reply] = await tx
+      .insert(noteReplies)
+      .values({ noteId: note.id, authorId: actor.id, text })
+      .returning({ id: noteReplies.id });
+    if (reply) await queueWriting(tx, { noteReplyId: reply.id });
   });
 }
 

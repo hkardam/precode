@@ -1,11 +1,13 @@
-import { createTaskSchema, messageSchema } from '@cadence/contracts';
+import { createTaskSchema, messageSchema, type TaskSummary } from '@cadence/contracts';
 import { App, LogLevel, type RespondFn } from '@slack/bolt';
 import { z, ZodError } from 'zod';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../lib/errors.ts';
 import { getDashboard } from '../dashboard/service.ts';
+import { assertBotOn, silentProjects } from '../integrations/bot.ts';
 import { listMembers } from '../members/service.ts';
 import type { Messenger } from '../notices/delivery.ts';
+import { projectOf } from '../projects/access.ts';
 import { listProjects } from '../projects/service.ts';
 import { approveSolution, requestChanges } from '../solutions/service.ts';
 import type { Actor } from '../tasks/policy.ts';
@@ -13,6 +15,7 @@ import { getTask, numberFrom } from '../tasks/repository.ts';
 import { createTask } from '../tasks/service.ts';
 import { channelOf, linkChannel, projectsIn, unlinkChannel } from './channels.ts';
 import { blockFor, changesDialog, newTaskDialog, readAnswers, readChangesContext, readTaskContext } from './dialogs.ts';
+import { keepSlackAlive } from './keep-alive.ts';
 import { createMessages, escape, plainMessage, type Message } from './messages.ts';
 import { createPeople, slackErrorCode } from './people.ts';
 
@@ -50,6 +53,7 @@ const undeliverable = new Set([
 
 /** Turns Slack commands and buttons into the same service calls the web app makes. No rules live here. */
 export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logError = console.error }: SlackOptions) {
+  keepSlackAlive();
   const app = new App({
     token: botToken,
     appToken,
@@ -81,15 +85,25 @@ export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logErro
     if (message) await respond({ ...message, response_type: 'ephemeral', replace_original: false });
   }
 
-  const projectsToWorkIn = async (actor: Actor) =>
-    (await listProjects(db, actor)).filter(({ can }) => can.createTasks);
+  const projectsToWorkIn = async (actor: Actor) => {
+    const silent = await silentProjects(db);
+    return (await listProjects(db, actor)).filter(({ id, can }) => can.createTasks && !silent.has(id));
+  };
+  /** Leaves out projects where the bot is turned off. */
+  const audible = async (tasks: TaskSummary[]) => {
+    const silent = await silentProjects(db);
+    return tasks.filter(({ project }) => !silent.has(project.id));
+  };
   const choose = async (actor: Actor, projectId: string) => ({
     projectId,
     members: await listMembers(db, actor, projectId),
   });
 
-  const readTask = async (slackUserId: string, key: string) =>
-    getTask(db, await people.actor(slackUserId), numberFrom(key));
+  async function readTask(slackUserId: string, key: string) {
+    const task = await getTask(db, await people.actor(slackUserId), numberFrom(key));
+    await assertBotOn(db, task.project);
+    return task;
+  }
 
   app.command('/cadence', async ({ command, ack, respond, client }) => {
     await ack();
@@ -99,13 +113,13 @@ export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logErro
         case 'tasks': {
           const { toReview, mine } = await getDashboard(db, await people.actor(command.user_id));
           const blocks = [
-            ...messages.taskList('Waiting for your review', toReview, true),
-            ...messages.taskList('Assigned to you', mine),
+            ...messages.taskList('Waiting for your review', await audible(toReview), true),
+            ...messages.taskList('Assigned to you', await audible(mine)),
           ];
           return blocks.length ? { text: 'Your tasks', blocks } : plainMessage('Nothing is waiting for you.');
         }
         case 'ready': {
-          const { ready } = await getDashboard(db, await people.actor(command.user_id));
+          const ready = await audible((await getDashboard(db, await people.actor(command.user_id))).ready);
           return ready.length
             ? { text: 'Ready for agents', blocks: messages.taskList('Ready for agents', ready) }
             : plainMessage('No approved solutions are waiting to be started.');
@@ -172,6 +186,7 @@ export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logErro
     await answer(respond, async () => {
       const { key, version } = readChangesContext(buttonValue(action));
       const actor = await people.actor(body.user.id);
+      await readTask(body.user.id, key);
       try {
         const task = await approveSolution(db, actor, key, { version });
         await respond({ ...messages.outcome(task, 'You approved this solution.'), replace_original: true });
@@ -214,6 +229,7 @@ export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logErro
     let message: Message;
     try {
       const { text } = messageSchema.parse(readAnswers(view.state.values));
+      await readTask(body.user.id, key);
       const task = await requestChanges(db, await people.actor(body.user.id), key, { version, text });
       message = messages.outcome(task, 'You requested changes.');
     } catch (error) {
@@ -246,7 +262,10 @@ export function createSlack({ db, webOrigin, botToken, appToken, apiUrl, logErro
     try {
       const { description, ...answers } = readAnswers(view.state.values);
       const input = createTaskSchema.parse({ ...answers, description: description ?? '' });
-      const task = await createTask(db, await people.actor(body.user.id), input);
+      const actor = await people.actor(body.user.id);
+      const { project } = await projectOf(db, actor, input.projectId);
+      await assertBotOn(db, project);
+      const task = await createTask(db, actor, input);
       message = messages.outcome(task, `Created, and assigned to ${escape(task.assignee.name)}.`);
     } catch (error) {
       const field = error instanceof ZodError ? String(error.issues[0]?.path[0] ?? 'title') : 'reviewerId';

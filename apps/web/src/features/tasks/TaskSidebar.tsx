@@ -13,7 +13,7 @@ export function TaskSidebar({ task }: { task: TaskDetail }) {
       task.creator,
       task.assignee,
       task.reviewer,
-      ...task.comments.map((comment) => comment.author),
+      ...task.comments.flatMap((comment) => [comment.author, ...comment.replies.map((reply) => reply.author)]),
       ...task.notes.flatMap((note) => [note.author, ...note.replies.map((reply) => reply.author)]),
     ].map((person) => [person.id, person]),
   );
@@ -86,6 +86,13 @@ export function TaskSidebar({ task }: { task: TaskDetail }) {
       <Section label="Project">
         <Link to={`/projects/${task.project.id}`}>{task.project.name}</Link>
       </Section>
+      {task.sourceUrl && (
+        <Section label="Imported from">
+          <a href={task.sourceUrl} target="_blank" rel="noreferrer">
+            {new URL(task.sourceUrl).hostname}
+          </a>
+        </Section>
+      )}
       {task.repos.length > 0 && (
         <Section label="Repos">
           {task.repos.map((repo) => (

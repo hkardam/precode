@@ -2,27 +2,40 @@ import {
   createSection,
   isSectionEmpty,
   newId,
+  openChangeRequests,
+  plainText,
   sectionTypeLabels,
   type Section,
   type SectionType,
   type TaskDetail,
 } from '@cadence/contracts';
-import { Button, Icon, Menu, type MenuItem } from '@cadence/ui';
+import { Button, Dialog, Icon, Menu, type MenuItem } from '@cadence/ui';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { api, queries, storeTask, useTaskChange } from '../../lib/api.ts';
-import { clockTime, timeAgo } from '../../lib/format.ts';
+import { clockTime, plural, timeAgo } from '../../lib/format.ts';
 import { showToast } from '../../lib/toast.ts';
-import { OrphanedNotes, PadFrame, SectionNotes, SectionTag } from './PadFrame.tsx';
+import { OrphanedNotes, PadFrame, sectionElementId, SectionNotes, SectionTag } from './PadFrame.tsx';
 import { SectionEditor } from './SectionEditor.tsx';
 import { sectionTypes } from './section-types.ts';
+import type { SolutionPadProps } from './SolutionPad.tsx';
 import { SolutionDraft, type DraftState } from './solution-draft.ts';
 
-export function SolutionEditor({ task }: { task: TaskDetail }) {
+export type SaveRef = RefObject<(() => Promise<number>) | null>;
+
+export function SolutionEditor({ task, showNotes, saveRef }: SolutionPadProps) {
   const client = useQueryClient();
   const change = useTaskChange(task.key);
   const { draft, state } = useSolutionDraft(task);
   const { sections } = state;
+
+  useEffect(() => {
+    saveRef.current = () => draft.flush();
+    return () => {
+      saveRef.current = null;
+    };
+  }, [draft, saveRef]);
+
   const addedId = useRef<string | null>(null);
 
   const add = (type: SectionType, index: number) => {
@@ -37,6 +50,14 @@ export function SolutionEditor({ task }: { task: TaskDetail }) {
       icon: sectionTypes[type].icon,
       onSelect: () => add(type, index),
     }));
+
+  const openRequests = openChangeRequests(task);
+  const [isWarning, setIsWarning] = useState(false);
+  const submit = () =>
+    change.mutate(async () => api.submit(task.key, { version: await draft.flush() }), {
+      onSuccess: () => showToast(`Submitted. ${task.reviewer.name} can review it now.`),
+      onSettled: () => setIsWarning(false),
+    });
 
   async function loadLatest() {
     const latest = await client.fetchQuery({ ...queries.task(task.key), staleTime: 0 });
@@ -68,14 +89,36 @@ export function SolutionEditor({ task }: { task: TaskDetail }) {
           <Button
             variant="primary"
             disabled={change.isPending || sections.every(isSectionEmpty)}
-            onClick={() =>
-              change.mutate(async () => api.submit(task.key, { version: await draft.flush() }), {
-                onSuccess: () => showToast(`Submitted. ${task.reviewer.name} can review it now.`),
-              })
-            }
+            onClick={() => (openRequests.length ? setIsWarning(true) : submit())}
           >
             {task.status === 'changes' ? 'Submit again' : 'Submit for review'}
           </Button>
+          {isWarning && (
+            <Dialog
+              title={`${plural(openRequests.length, 'change request')} still open`}
+              onClose={() => setIsWarning(false)}
+              actions={
+                <>
+                  <span className="pc-spacer" />
+                  <Button variant="ghost" onClick={() => setIsWarning(false)}>
+                    Keep editing
+                  </Button>
+                  <Button variant="primary" disabled={change.isPending} onClick={submit}>
+                    Submit anyway
+                  </Button>
+                </>
+              }
+            >
+              <p>Resolve what you have dealt with, so {task.reviewer.name} can see what is left. You can also submit now.</p>
+              <ul className="open-requests">
+                {openRequests.map((request) => (
+                  <li key={request.id}>
+                    <b>{request.author.name}:</b> {plainText(request.text)}
+                  </li>
+                ))}
+              </ul>
+            </Dialog>
+          )}
         </>
       }
     >
@@ -94,7 +137,7 @@ export function SolutionEditor({ task }: { task: TaskDetail }) {
           addItems={addItems(index + 1)}
           draft={draft}
           tag={<SectionTag section={section} notes={task.notes} />}
-          notes={<SectionNotes task={task} sectionId={section.id} saveFirst={() => draft.flush()} />}
+          notes={<SectionNotes task={task} sectionId={section.id} showNotes={showNotes} saveFirst={() => draft.flush()} />}
         />
       ))}
       <div className="sec-add">
@@ -110,7 +153,7 @@ export function SolutionEditor({ task }: { task: TaskDetail }) {
           items={addItems(sections.length)}
         />
       </div>
-      <OrphanedNotes task={task} sections={sections} />
+      {showNotes && <OrphanedNotes task={task} sections={sections} />}
     </PadFrame>
   );
 }
@@ -185,7 +228,13 @@ function EditableSection({ section, index, count, autoFocus, addItems, draft, ta
     draft.edit((sections) => sections.toSpliced(index, 1).toSpliced(index + by, 0, section));
 
   return (
-    <section ref={root} className="sec sec--edit" aria-label={section.title || sectionTypeLabels[section.type]}>
+    <section
+      ref={root}
+      id={sectionElementId(section.id)}
+      className="sec sec--edit"
+      tabIndex={-1}
+      aria-label={section.title || sectionTypeLabels[section.type]}
+    >
       <div className="sec__gutter">
         <Menu
           label="Add a section below"

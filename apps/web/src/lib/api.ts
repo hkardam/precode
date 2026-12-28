@@ -1,5 +1,6 @@
 import { ApiError, createClient, type TaskDetail, type TaskFilter } from '@cadence/contracts';
 import {
+  infiniteQueryOptions,
   keepPreviousData,
   MutationCache,
   queryOptions,
@@ -49,6 +50,15 @@ export const queries = {
     queryOptions({ queryKey: ['members', projectId], queryFn: () => api.members(projectId) }),
   invites: (projectId: string) =>
     queryOptions({ queryKey: ['invites', projectId], queryFn: () => api.invites(projectId) }),
+  integrations: (projectId: string) =>
+    queryOptions({ queryKey: ['integrations', projectId], queryFn: () => api.integrations(projectId) }),
+  projectActivity: (projectId: string, actorId?: string) =>
+    infiniteQueryOptions({
+      queryKey: ['activity', projectId, actorId],
+      queryFn: ({ pageParam }) => api.projectActivity(projectId, { before: pageParam, actorId }),
+      initialPageParam: undefined as string | undefined,
+      getNextPageParam: (page) => (page.hasMore ? page.entries.at(-1)?.id : undefined),
+    }),
   invite: (secret: string) => queryOptions({ queryKey: ['invite', secret], queryFn: () => api.invite(secret) }),
   tasks: (filter: TaskFilter) =>
     queryOptions({ queryKey: ['tasks', filter], queryFn: () => api.tasks(filter), placeholderData: keepPreviousData }),
@@ -58,7 +68,7 @@ export const queries = {
 /** Shows a changed task at once and marks every list that might include it as out of date. */
 export function storeTask(client: QueryClient, task: TaskDetail) {
   client.setQueryData(queries.task(task.key).queryKey, task);
-  for (const queryKey of [['dashboard'], ['tasks'], ['projects'], ['members']]) {
+  for (const queryKey of [['dashboard'], ['tasks'], ['projects'], ['members'], ['activity']]) {
     void client.invalidateQueries({ queryKey });
   }
 }

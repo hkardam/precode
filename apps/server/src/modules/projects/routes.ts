@@ -1,11 +1,34 @@
-import { createProjectSchema } from '@cadence/contracts';
+import {
+  activityQuerySchema,
+  confirmProjectSchema,
+  createProjectSchema,
+  updateProjectSchema,
+} from '@cadence/contracts';
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.ts';
-import { readBody, type AppEnv } from '../../lib/http.ts';
-import { createProject, listProjects } from './service.ts';
+import { projectIdFrom, readBody, type AppEnv } from '../../lib/http.ts';
+import { findProjectActivity } from '../tasks/repository.ts';
+import { projectOf } from './access.ts';
+import { createProject, deleteProject, listProjects, removeAllTasks, updateProject } from './service.ts';
 
 export function projectRoutes(db: Db) {
   return new Hono<AppEnv>()
     .get('/', async (c) => c.json(await listProjects(db, c.var.actor)))
-    .post('/', async (c) => c.json(await createProject(db, c.var.actor, await readBody(c, createProjectSchema)), 201));
+    .post('/', async (c) => c.json(await createProject(db, c.var.actor, await readBody(c, createProjectSchema)), 201))
+    .patch('/:projectId', async (c) => {
+      await updateProject(db, c.var.actor, projectIdFrom(c), await readBody(c, updateProjectSchema));
+      return c.body(null, 204);
+    })
+    .delete('/:projectId', async (c) => {
+      await deleteProject(db, c.var.actor, projectIdFrom(c), await readBody(c, confirmProjectSchema));
+      return c.body(null, 204);
+    })
+    .delete('/:projectId/tasks', async (c) => {
+      const input = await readBody(c, confirmProjectSchema);
+      return c.json({ removed: await removeAllTasks(db, c.var.actor, projectIdFrom(c), input) });
+    })
+    .get('/:projectId/activity', async (c) => {
+      const { project } = await projectOf(db, c.var.actor, projectIdFrom(c));
+      return c.json(await findProjectActivity(db, project.id, activityQuerySchema.parse(c.req.query())));
+    });
 }

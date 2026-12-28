@@ -9,10 +9,12 @@ import { Avatar, Button, Icon, Segmented, type IconName, type Tone } from '@cade
 import { useState, type FormEvent } from 'react';
 import { api, useTaskChange } from '../../lib/api.ts';
 import { timeAgo } from '../../lib/format.ts';
-import { RichText } from '../../lib/RichText.tsx';
+import { MarkdownField, MarkdownText } from '../../lib/markdown/index.tsx';
 import { useMe } from '../auth/useMe.ts';
+import { ResolveRequest } from '../discussion/ResolveRequest.tsx';
+import { Thread } from '../discussion/Thread.tsx';
 
-const looks: Record<ActivityKind, [IconName, Tone]> = {
+export const activityLooks: Record<ActivityKind, [IconName, Tone]> = {
   created: ['plus', 'neutral'],
   assigned: ['people', 'neutral'],
   reviewer_changed: ['people', 'neutral'],
@@ -29,12 +31,15 @@ const looks: Record<ActivityKind, [IconName, Tone]> = {
   change_suggested: ['suggest', 'pending'],
   note_resolved: ['check', 'approved'],
   suggestion_applied: ['check', 'approved'],
+  request_resolved: ['check', 'approved'],
 };
 
 type Show = 'all' | 'comments' | 'changes';
 
-export function Timeline({ task }: { task: TaskDetail }) {
-  const [show, setShow] = useState<Show>('all');
+/** Comments and events in one list. Without the log, only the comments. */
+export function Timeline({ task, hasLog }: { task: TaskDetail; hasLog: boolean }) {
+  const [chosen, setShow] = useState<Show>('all');
+  const show = hasLog ? chosen : 'comments';
   const entries = [
     ...(show === 'changes' ? [] : task.comments.map((comment) => ({ at: comment.createdAt, comment }))),
     ...(show === 'comments' ? [] : task.activity.map((activity) => ({ at: activity.createdAt, activity }))),
@@ -52,18 +57,20 @@ export function Timeline({ task }: { task: TaskDetail }) {
   return (
     <>
       <div className="tl-filter">
-        <h2 className="body-strong">Activity</h2>
+        <h2 className="body-strong">{hasLog ? 'Activity' : 'Comments'}</h2>
         <span className="pc-spacer" />
-        <Segmented
-          label="Show"
-          value={show}
-          onChange={setShow}
-          options={[
-            option('all', 'Everything', task.comments.length + task.activity.length),
-            option('comments', 'Comments', task.comments.length),
-            option('changes', 'Change log', task.activity.length),
-          ]}
-        />
+        {hasLog && (
+          <Segmented
+            label="Show"
+            value={show}
+            onChange={setShow}
+            options={[
+              option('all', 'Everything', task.comments.length + task.activity.length),
+              option('comments', 'Comments', task.comments.length),
+              option('changes', 'Change log', task.activity.length),
+            ]}
+          />
+        )}
       </div>
       {entries.map((entry) =>
         'comment' in entry ? (
@@ -92,12 +99,20 @@ function CommentCard({ task, comment }: { task: TaskDetail; comment: Comment }) 
       <div className="gh-card">
         <div className="gh-card__head">
           <b>{comment.author.name}</b>
-          <span className="pc-muted">commented {timeAgo(comment.createdAt)}</span>
+          <span className="pc-muted">
+            {comment.kind === 'change_request' ? 'requested changes' : 'commented'} {timeAgo(comment.createdAt)}
+          </span>
           <span className="pc-spacer" />
           {role && <span className="gh-role">{role}</span>}
+          {comment.kind === 'change_request' && <ResolveRequest taskKey={task.key} request={comment} />}
         </div>
-        <div className="gh-card__body">
-          <RichText text={comment.text} />
+        <div className="gh-card__body thread">
+          <MarkdownText text={comment.text} />
+          <Thread
+            task={task}
+            replies={comment.replies}
+            onReply={(text) => api.replyToComment(comment.id, { text })}
+          />
         </div>
       </div>
     </article>
@@ -105,7 +120,7 @@ function CommentCard({ task, comment }: { task: TaskDetail; comment: Comment }) 
 }
 
 function ActivityLine({ activity }: { activity: Activity }) {
-  const [icon, tone] = looks[activity.kind];
+  const [icon, tone] = activityLooks[activity.kind];
   return (
     <div className="tl-item tl-event">
       <span className={tone === 'neutral' ? 'tl-ico' : `tl-ico tl-ico--${tone}`}>
@@ -122,10 +137,17 @@ export function CommentBox({ task }: { task: TaskDetail }) {
   const me = useMe();
   const change = useTaskChange(task.key);
   const [text, setText] = useState('');
+  /** A new key gives an empty editor. */
+  const [sent, setSent] = useState(0);
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    change.mutate(() => api.addComment(task.key, { text }), { onSuccess: () => setText('') });
+    change.mutate(() => api.addComment(task.key, { text }), {
+      onSuccess: () => {
+        setText('');
+        setSent(sent + 1);
+      },
+    });
   }
 
   return (
@@ -133,12 +155,16 @@ export function CommentBox({ task }: { task: TaskDetail }) {
       <Avatar name={me.name} />
       <form className="gh-card" onSubmit={onSubmit}>
         <div className="gh-card__body">
-          <textarea
-            className="pc-textarea"
-            aria-label="Comment"
-            placeholder="Leave a comment. Use `backticks` for code."
-            value={text}
-            onChange={(event) => setText(event.target.value)}
+          <MarkdownField
+            key={sent}
+            name="text"
+            label="Comment"
+            isLabelHidden
+            isSmall
+            hasBot
+            placeholder="Leave a comment. Type @ for people, # for tasks."
+            projectId={task.project.id}
+            onChange={setText}
           />
         </div>
         <div className="gh-card__foot">

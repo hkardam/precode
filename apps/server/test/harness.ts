@@ -1,4 +1,8 @@
 import { createClient, type ProjectRole } from '@cadence/contracts';
+import type { Send } from '../src/lib/outbound.ts';
+import { createSealer } from '../src/lib/seal.ts';
+import { createGoogle } from '../src/modules/integrations/google.ts';
+import { googleCallbackPath } from '../src/modules/integrations/routes.ts';
 import postgres from 'postgres';
 import { createApp } from '../src/app.ts';
 import { connect } from '../src/db/client.ts';
@@ -9,8 +13,13 @@ const serverUrl = process.env.TEST_DATABASE_SERVER ?? 'postgres://cadence:cadenc
 export const webOrigin = 'http://localhost:5173';
 export const password = 'correct horse battery';
 
+/** Tests must never call a real service. */
+const refuse: Send = async (url) => {
+  throw new Error(`Unexpected call to ${url}`);
+};
+
 /** Each test file gets its own database, so files never see each other's data. */
-export async function startTestApp(name: string) {
+export async function startTestApp(name: string, send: Send = refuse) {
   const database = `cadence_test_${name}`;
   const admin = postgres(`${serverUrl}/postgres`, { max: 1, onnotice: () => {} });
   await admin.unsafe(`drop database if exists ${database} with (force)`);
@@ -20,7 +29,15 @@ export async function startTestApp(name: string) {
   await applyMigrations(url);
   const { db, close } = connect(url);
   const errors: unknown[] = [];
-  const app = createApp({ db, webOrigin, logError: (error) => errors.push(error) });
+  const sealer = createSealer('a secret key that is only used in tests');
+  const redirectUri = `${webOrigin}${googleCallbackPath}`;
+  const google = createGoogle({ clientId: 'client', clientSecret: 'secret', redirectUri, send });
+  const app = createApp({
+    db,
+    webOrigin,
+    integrations: { sealer, send, google, gitlabUrl: 'https://gitlab.com', hasSlackApp: false },
+    logError: (error) => errors.push(error),
+  });
   const passwordHash = await Bun.password.hash(password, { algorithm: 'argon2id', memoryCost: 1024, timeCost: 1 });
 
   async function addUser(name: string) {
@@ -61,6 +78,8 @@ export async function startTestApp(name: string) {
 
   return {
     app,
+    sealer,
+    google,
     db,
     errors,
     addUser,

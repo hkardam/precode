@@ -1,6 +1,7 @@
 import {
   taskKeyPrefix,
   type createTaskSchema,
+  type importIssuesSchema,
   type messageSchema,
   type TaskDetail,
   type taskFilterSchema,
@@ -10,13 +11,31 @@ import {
 import { and, eq, ilike, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
-import { comments, tasks } from '../../db/schema.ts';
-import { forbidden, invalid } from '../../lib/errors.ts';
-import { queueComment } from '../notices/outbox.ts';
+import { activity, comments, projects, tasks } from '../../db/schema.ts';
+import { conflict, forbidden, invalid, notFound } from '../../lib/errors.ts';
+import { queueWriting } from '../notices/outbox.ts';
 import { findMember, projectOf } from '../projects/access.ts';
 import { assertCan } from './guards.ts';
-import { canReviewRole, canWorkRole, type Actor } from './policy.ts';
-import { findTasks, getTask, lockTask, numberFrom, record } from './repository.ts';
+import { canReviewRole, canWorkRole, type Actor, type ProjectActor } from './policy.ts';
+import {
+  canResolve,
+  findTasks,
+  getTask,
+  isOpenRequest,
+  lockTask,
+  numberFrom,
+  record,
+  type TaskRow,
+} from './repository.ts';
+
+/** Descriptions are Markdown. Search looks at what people read, not at escapes such as snake\_case or at link targets. */
+const readableDescription = sql`regexp_replace(
+  regexp_replace(
+    replace(replace(replace(${tasks.description}, '&lt;', '<'), '&gt;', '>'), '&amp;', '&'),
+    '\\]\\((user:|/tasks/)[^)]*\\)', ']', 'g'
+  ),
+  '\\\\([^[:alnum:][:space:]])', '\\1', 'g'
+)`;
 
 export function listTasks(db: Db, actor: Actor, filter: z.output<typeof taskFilterSchema>): Promise<TaskSummary[]> {
   const person = { everyone: undefined, assigned: tasks.assigneeId, created: tasks.creatorId, reviewing: tasks.reviewerId }[
@@ -32,7 +51,7 @@ export function listTasks(db: Db, actor: Actor, filter: z.output<typeof taskFilt
       pattern
         ? or(
             ilike(tasks.title, pattern),
-            ilike(tasks.description, pattern),
+            sql`${readableDescription} ilike ${pattern}`,
             sql`${taskKeyPrefix}::text || ${tasks.number} ilike ${pattern}`,
           )
         : undefined,
@@ -76,6 +95,61 @@ export function createTask(db: Db, actor: Actor, input: z.output<typeof createTa
     await record(tx, task.number, actor, 'created');
     await record(tx, task.number, actor, 'assigned', assignee.name);
     return getTask(tx, actor, task.number);
+  });
+}
+
+/** An open issue in another tracker. */
+export interface OutsideIssue {
+  url: string;
+  title: string;
+  description: string;
+  labels: string[];
+  dueOn: string | null;
+}
+
+/** Creates a task for every issue that has none yet, and returns how many. Messages nobody: it can be hundreds. */
+export function importTasks(
+  db: Db,
+  actor: Actor,
+  projectId: string,
+  people: z.output<typeof importIssuesSchema>,
+  issues: OutsideIssue[],
+): Promise<number> {
+  return db.transaction(async (tx) => {
+    // One import at a time.
+    await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for('update');
+    const { member } = await projectOf(tx, actor, projectId);
+    if (!canWorkRole(member.role)) throw forbidden('Guests can comment on tasks but not create them.');
+    checkPair(people);
+    const assignee = await checkAssignee(tx, projectId, people.assigneeId);
+    await checkReviewer(tx, projectId, people.reviewerId);
+    if (!issues.length) return 0;
+
+    const created = await tx
+      .insert(tasks)
+      .values(
+        issues.map(({ url, title, description, labels, dueOn }) => ({
+          title: title.trim().slice(0, 200) || 'Untitled',
+          description: description.trim().slice(0, 20_000),
+          labels: [...new Set(labels.map((label) => label.trim().slice(0, 40)).filter(Boolean))].slice(0, 20),
+          dueOn,
+          projectId,
+          creatorId: actor.id,
+          ...people,
+          sourceUrl: url,
+        })),
+      )
+      .onConflictDoNothing({ target: [tasks.projectId, tasks.sourceUrl] })
+      .returning({ number: tasks.number });
+    if (created.length) {
+      await tx.insert(activity).values(
+        created.flatMap(({ number: taskNumber }) => [
+          { taskNumber, actorId: actor.id, kind: 'created' as const },
+          { taskNumber, actorId: actor.id, kind: 'assigned' as const, detail: assignee.name },
+        ]),
+      );
+    }
+    return created.length;
   });
 }
 
@@ -126,7 +200,49 @@ export function addComment(
       .insert(comments)
       .values({ taskNumber: task.number, authorId: actor.id, text })
       .returning({ id: comments.id });
-    if (comment) await queueComment(tx, comment.id);
+    if (comment) await queueWriting(tx, { commentId: comment.id });
     return getTask(tx, actor, task.number);
+  });
+}
+
+/** Runs one change to a comment with its task locked, so two people cannot change it at once. */
+async function changeComment(
+  db: Db,
+  actor: Actor,
+  commentId: string,
+  change: (tx: Db, task: TaskRow, member: ProjectActor, comment: typeof comments.$inferSelect) => Promise<void>,
+): Promise<TaskDetail> {
+  const [found] = await db.select({ taskNumber: comments.taskNumber }).from(comments).where(eq(comments.id, commentId));
+  if (!found) throw notFound('Comment');
+  return db.transaction(async (tx) => {
+    const { task, member } = await lockTask(tx, actor, found.taskNumber);
+    const [comment] = await tx.select().from(comments).where(eq(comments.id, commentId));
+    if (!comment) throw notFound('Comment');
+    await change(tx, task, member, comment);
+    return getTask(tx, actor, task.number);
+  });
+}
+
+export function replyToComment(db: Db, actor: Actor, commentId: string, { text }: z.output<typeof messageSchema>) {
+  return changeComment(db, actor, commentId, async (tx, task, member, comment) => {
+    assertCan(task, member, 'comment', 'reply to this comment');
+    // Threads are one level deep: answering a reply continues its thread.
+    const [reply] = await tx
+      .insert(comments)
+      .values({ taskNumber: task.number, parentId: comment.parentId ?? comment.id, authorId: actor.id, text })
+      .returning({ id: comments.id });
+    if (reply) await queueWriting(tx, { commentId: reply.id });
+  });
+}
+
+export function resolveChangeRequest(db: Db, actor: Actor, commentId: string) {
+  return changeComment(db, actor, commentId, async (tx, task, member, comment) => {
+    if (comment.kind !== 'change_request') throw invalid('Only change requests can be resolved.');
+    if (!canResolve(task, comment, member)) {
+      throw forbidden('Only the assignee or whoever asked for the change can resolve it.');
+    }
+    if (!isOpenRequest(comment)) throw conflict('request_closed', 'This change request is already resolved.');
+    await tx.update(comments).set({ resolvedAt: new Date() }).where(eq(comments.id, comment.id));
+    await record(tx, task.number, actor, 'request_resolved');
   });
 }

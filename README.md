@@ -19,7 +19,7 @@ Anyone who can open the app can sign up, with one account per email address. An 
 
 | Role | Can |
 |---|---|
-| Maintainer | Add and remove people, change roles, and review any task. Whoever creates a project starts as its maintainer, and can share the role |
+| Maintainer | Add and remove people, change roles, integrations and settings, and review any task. Whoever creates a project starts as its maintainer, and can share the role |
 | Reviewer | Review the tasks they were chosen for or created, and do everything a developer can |
 | Developer | Create tasks, and write and submit solutions |
 | Guest | Read and comment |
@@ -96,6 +96,43 @@ In Slack, `/cadence` lists the commands. To post a project's approvals in a chan
 
 People get a direct message when they are assigned a task, asked for a review, mentioned, or when their solution is approved or needs changes. Reviewers can approve from the message, unless the solution is too long to show there in full.
 
+## Descriptions
+
+Task descriptions are saved as Markdown and written in a [Tiptap](https://tiptap.dev) editor, which is open source (MIT) and runs entirely in the browser. Type `@` for people and `#` for tasks of the same project, or link a document by its address. HTML is shown as text and never run.
+
+People mentioned when a task is created hear about it in Slack. Adding a mention to an existing description doesn't send a message.
+
+## Comments and reviews
+
+Comments, questions, suggestions and change requests use the same editor as descriptions, and all of them can be answered. Whoever is mentioned hears about it in Slack.
+
+- A change request stays open until its author or the assignee resolves it, or the solution is approved. Submitting again with open requests shows a warning, but is allowed.
+- `@Cadence` can be mentioned, but is only a placeholder for an agent that doesn't exist yet.
+
+## The task page
+
+**View** at the top of a task sets how it looks: the status and its buttons pinned to the top, a split view with everything the review raised next to the solution, and whether the change log is shown. The choices are kept in the browser, like the theme.
+
+## Integrations
+
+Maintainers find these under a project's **Integrations** tab.
+
+- **Team channels.** Slack, Google Chat and Discord channels are connected with a webhook address that the chat app hands out. They hear about approved solutions and get the daily reminder. They can't answer: only the Slack app above can.
+- **Bot.** *Auto-remind* sends updates, and on working days a list of late work and waiting reviews. *Only reply* answers in Slack and never speaks first. *Off* does neither.
+- **Google Calendar.** Due dates go to a calendar that Cadence makes for the project. Changes arrive within about 20 seconds, and only go from Cadence to Google.
+- **Issue trackers.** Copies open issues from GitHub or GitLab when a maintainer presses **Import issues**. An issue is never copied twice, and nothing is written back. One import reads up to 500 entries.
+
+Access tokens and webhook addresses are stored encrypted with `SECRET_KEY`. Production needs one of your own.
+
+To let people connect Google Calendar, whoever runs the server does this once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and turn on the **Google Calendar API**.
+2. Set up the OAuth consent screen, and add the scope `https://www.googleapis.com/auth/calendar.app.created`. It only covers calendars that Cadence makes.
+3. Create an OAuth client of the type **Web application**, with the redirect address `http://localhost:5173/api/google/callback`, or the same path on your own address.
+4. Put its id and secret in `apps/server/.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and restart.
+
+While the consent screen is in testing, only the test users you list can connect, and Google ends the access after 7 days.
+
 ## Commands
 
 | Command | What it does |
@@ -115,5 +152,6 @@ Local development needs no configuration. To change a port or the database, copy
 
 1. Email: verifying addresses, resetting passwords and sending invitations
 2. Comparing the code in a merge request with the approved solution, as part of `cadence check`
-3. Google Chat, Google Meet and GitLab integrations, inside `apps/server`, and a morning digest for Slack
-4. `apps/desktop`, in Electron
+3. A project's **Cadence** tab: documents, turning the solution and approval steps on or off, and tags
+4. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
+5. `apps/desktop`, in Electron

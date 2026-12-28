@@ -13,6 +13,9 @@ export async function readBody<T extends z.ZodType>(c: Context, schema: T): Prom
   return schema.parse(body);
 }
 
+/** For routes mounted under /projects/:projectId. */
+export const projectIdFrom = (c: Context) => idFrom(c.req.param('projectId') ?? '', 'Project');
+
 /** An id from the address. Anything malformed can't exist, so it is simply not found. */
 export function idFrom(value: string, what: string): string {
   if (!z.uuid().safeParse(value).success) throw notFound(what);

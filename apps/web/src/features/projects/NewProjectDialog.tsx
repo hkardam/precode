@@ -28,6 +28,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
       client: String(form.get('client')),
       description: String(form.get('description')),
       repos: splitList(String(form.get('repos'))),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
   }
 

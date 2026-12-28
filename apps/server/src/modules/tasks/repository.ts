@@ -4,6 +4,7 @@ import {
   taskNumberOf,
   taskStatusSchema,
   type Activity,
+  type ActivityPage,
   type Note,
   type TaskDetail,
   type TaskSummary,
@@ -106,6 +107,7 @@ function toSummary(row: JoinedTask, actor: Actor): TaskSummary {
     labels: task.labels,
     repos: task.repos,
     branch: task.branch,
+    sourceUrl: task.sourceUrl,
     createdAt: task.createdAt.toISOString(),
     submittedAt: iso(task.submittedAt),
     approvedAt: iso(task.approvedAt),
@@ -139,12 +141,25 @@ export async function getTask(db: Db, actor: Actor, number: number): Promise<Tas
     version: row.task.version,
     savedAt: iso(row.task.savedAt),
     notes: await findNotes(db, member, row.task),
-    comments: commentRows.map(({ comment, author }) => ({
-      id: comment.id,
-      author,
-      text: comment.text,
-      createdAt: comment.createdAt.toISOString(),
-    })),
+    comments: commentRows
+      .filter(({ comment }) => comment.parentId === null)
+      .map(({ comment, author }) => ({
+        id: comment.id,
+        kind: comment.kind,
+        author,
+        text: comment.text,
+        createdAt: comment.createdAt.toISOString(),
+        resolvedAt: iso(comment.resolvedAt),
+        replies: commentRows
+          .filter((reply) => reply.comment.parentId === comment.id)
+          .map((reply) => ({
+            id: reply.comment.id,
+            author: reply.author,
+            text: reply.comment.text,
+            createdAt: reply.comment.createdAt.toISOString(),
+          })),
+        can: { resolve: isOpenRequest(comment) && canResolve(row.task, comment, member) },
+      })),
     activity: await findActivity(db, eq(activity.taskNumber, number)),
     can: permissionsFor(row.task, member),
   };
@@ -202,6 +217,10 @@ async function findNotes(db: Db, actor: ProjectActor, task: TaskRow): Promise<No
   });
 }
 
+export const isOpenRequest = (comment: typeof comments.$inferSelect) =>
+  comment.kind === 'change_request' && comment.resolvedAt === null;
+
+/** For notes and change requests: whoever raised it, or whoever has to act on it. */
 export const canResolve = (task: TaskRow, note: { authorId: string }, actor: ProjectActor) =>
   canWorkRole(actor.role) && (actor.id === task.assigneeId || actor.id === note.authorId);
 
@@ -232,6 +251,36 @@ export async function findRecentActivity(db: Db, actor: Actor, limit: number): P
     .orderBy(desc(activity.createdAt))
     .limit(limit);
   return rows.map(toActivity);
+}
+
+const activityPageLength = 30;
+
+/** One project's news, newest first. Call it only for someone who belongs to the project. */
+export async function findProjectActivity(
+  db: Db,
+  projectId: string,
+  { before, actorId }: { before?: string | undefined; actorId?: string | undefined },
+): Promise<ActivityPage> {
+  const rows = await db
+    .select({ entry: activity, actor: { id: users.id, name: users.name }, taskTitle: tasks.title })
+    .from(activity)
+    .innerJoin(users, eq(users.id, activity.actorId))
+    .innerJoin(tasks, eq(tasks.number, activity.taskNumber))
+    .where(
+      and(
+        eq(tasks.projectId, projectId),
+        actorId ? eq(activity.actorId, actorId) : undefined,
+        before
+          ? sql`(${activity.createdAt}, ${activity.id}) < (select a.created_at, a.id from activity a where a.id = ${before})`
+          : undefined,
+      ),
+    )
+    .orderBy(desc(activity.createdAt), desc(activity.id))
+    .limit(activityPageLength + 1);
+  return {
+    entries: rows.slice(0, activityPageLength).map((row) => ({ ...toActivity(row), taskTitle: row.taskTitle })),
+    hasMore: rows.length > activityPageLength,
+  };
 }
 
 export const allStatuses = taskStatusSchema.options;

@@ -1,15 +1,13 @@
 import { addPersonSchema, updateMemberSchema } from '@cadence/contracts';
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.ts';
-import { idFrom, readBody, type AppEnv } from '../../lib/http.ts';
+import { idFrom, projectIdFrom as projectId, readBody, type AppEnv } from '../../lib/http.ts';
 import { requireActor } from '../auth/routes.ts';
 import { acceptInvite, listInvites, previewInvite, revokeInvite } from './invites.ts';
 import { addPerson, listMembers, removeMember, updateMember } from './service.ts';
 
 /** Mounted under /projects/:projectId. */
 export function memberRoutes(db: Db, { webOrigin }: { webOrigin: string }) {
-  const projectId = (c: { req: { param: (name: string) => string | undefined } }) =>
-    idFrom(c.req.param('projectId') ?? '', 'Project');
   return new Hono<AppEnv>()
     .get('/members', async (c) => c.json(await listMembers(db, c.var.actor, projectId(c))))
     .post('/members', async (c) => {

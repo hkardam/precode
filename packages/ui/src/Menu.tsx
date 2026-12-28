@@ -4,7 +4,9 @@ import { Icon, type IconName } from './Icon.tsx';
 export interface MenuItem {
   label: string;
   description?: string;
-  icon: IconName;
+  icon?: IconName;
+  /** Makes the item a switch. The menu then stays open, so several can be changed at once. */
+  isChecked?: boolean;
   danger?: boolean;
   disabled?: boolean;
   onSelect: () => void;
@@ -22,7 +24,7 @@ export function Menu({ label, trigger, triggerClassName, items }: MenuProps) {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
-  const entries = () => [...(root.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]:enabled') ?? [])];
+  const entries = () => [...(root.current?.querySelectorAll<HTMLButtonElement>('[role^=menuitem]:enabled') ?? [])];
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,15 +72,20 @@ export function Menu({ label, trigger, triggerClassName, items }: MenuProps) {
             <button
               key={item.label}
               type="button"
-              role="menuitem"
+              role={item.isChecked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              aria-checked={item.isChecked}
               className={item.danger ? 'danger' : undefined}
               disabled={item.disabled}
               onClick={() => {
-                setIsOpen(false);
+                if (item.isChecked === undefined) setIsOpen(false);
                 item.onSelect();
               }}
             >
-              <Icon name={item.icon} />
+              {item.isChecked !== undefined ? (
+                <Icon name="check" className={item.isChecked ? undefined : 'menu__unchecked'} />
+              ) : (
+                item.icon && <Icon name={item.icon} />
+              )}
               <span className="menu__text">
                 {item.label}
                 {item.description && <span className="hint">{item.description}</span>}

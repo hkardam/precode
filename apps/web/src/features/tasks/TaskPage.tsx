@@ -1,17 +1,23 @@
-import { ApiError, type TaskDetail } from '@cadence/contracts';
-import { Avatar, Button, EmptyState, Field } from '@cadence/ui';
+import { ApiError, openChangeRequests, type TaskDetail } from '@cadence/contracts';
+import { Avatar, Button, EmptyState, Field, Segmented } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router';
 import { api, queries, useTaskChange } from '../../lib/api.ts';
 import { plural, timeAgo } from '../../lib/format.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
-import { RichText } from '../../lib/RichText.tsx';
+import { MarkdownField, MarkdownText } from '../../lib/markdown/index.tsx';
 import { StatusBadge } from '../../lib/status.tsx';
+import { sectionElementId } from '../solutions/PadFrame.tsx';
 import { SolutionPad } from '../solutions/SolutionPad.tsx';
 import { CommentBox, Timeline } from './Timeline.tsx';
 import { ReviewBox } from './ReviewBox.tsx';
+import { reviewItems } from './review-items.ts';
+import { ReviewPanel } from './ReviewPanel.tsx';
+import { useTaskView } from './task-view.ts';
 import { TaskSidebar } from './TaskSidebar.tsx';
+import { ViewMenu } from './ViewMenu.tsx';
 
 export function TaskPage() {
   const { key = '' } = useParams();
@@ -31,19 +37,45 @@ export function TaskPage() {
 }
 
 function TaskView({ task }: { task: TaskDetail }) {
-  const openNotes = task.notes.filter((note) => !note.resolved).length;
+  const { view, toggle } = useTaskView();
+  /** On screens too narrow for two columns, the split view shows one side at a time. */
+  const [side, setSide] = useState<'task' | 'review'>('task');
+  const saveRef = useRef<(() => Promise<number>) | null>(null);
+  const saveFirst = () => saveRef.current?.() ?? Promise.resolve(task.version);
+
+  function showSection(sectionId: string) {
+    // It has to be on screen before it can be scrolled to.
+    flushSync(() => setSide('task'));
+    const section = document.getElementById(sectionElementId(sectionId));
+    if (!section) return;
+    section.scrollIntoView({ block: 'start' });
+    section.focus({ preventScroll: true });
+    section.classList.remove('sec--found');
+    // Reading the size lets the highlight start again.
+    void section.offsetWidth;
+    section.classList.add('sec--found');
+  }
+
+  const open = task.notes.filter((note) => !note.resolved).length + openChangeRequests(task).length;
   const facts = [
     plural(task.comments.length, 'comment'),
     plural(task.sections.length, 'section'),
-    ...(openNotes ? [plural(openNotes, 'open review note')] : []),
+    ...(open ? [plural(open, 'open review item')] : []),
   ];
+  const layout = [
+    'gh',
+    view.isPinned && 'gh--pinned',
+    view.isSplit && 'gh--split',
+    view.isSplit && side === 'review' && 'gh--review',
+  ].filter(Boolean);
+
   return (
     <>
       <title>{`${task.key} ${task.title} · Cadence`}</title>
       <nav className="crumb" aria-label="Breadcrumb">
         <Link to="/projects">Projects</Link>
         <span>/</span>
-        <Link to={`/tasks?project=${task.project.id}`}>{task.project.name}</Link>
+        <Link to={`/projects/${task.project.id}/issues`}>{task.project.name}</Link>
         <span>/</span>
         <span className="pc-mono">{task.key}</span>
       </nav>
@@ -56,21 +88,49 @@ function TaskView({ task }: { task: TaskDetail }) {
           <span>
             <b>{task.creator.name}</b> opened this task {timeAgo(task.createdAt)} · {facts.join(' · ')}
           </span>
+          <span className="pc-spacer" />
+          <ViewMenu view={view} toggle={toggle} />
         </div>
       </header>
-      <div className="gh">
+      {view.isPinned && <ReviewBox task={task} isPinned />}
+      {view.isSplit && (
+        <div className="split-tabs">
+          <Segmented
+            label="Show"
+            value={side}
+            onChange={setSide}
+            options={[
+              { value: 'task', label: 'Task' },
+              { value: 'review', label: `Review · ${reviewItems(task).open.length} open` },
+            ]}
+          />
+        </div>
+      )}
+      <div className={layout.join(' ')}>
+        {/* Turning the split view on or off must not rebuild the solution: someone may be writing in it. */}
+        {view.isSplit && <TaskSidebar task={task} />}
         <div className="tl">
           <Description task={task} />
           <div className="tl-pin">
-            <SolutionPad task={task} />
+            <SolutionPad task={task} showNotes={!view.isSplit || view.repeatsNotes} saveRef={saveRef} />
           </div>
-          <Timeline task={task} />
-          <div className="tl-item tl-review">
-            <ReviewBox task={task} />
-          </div>
+          <Timeline task={task} hasLog={view.hasLog} />
+          {!view.isPinned && (
+            <div className="tl-item tl-review">
+              <ReviewBox task={task} />
+            </div>
+          )}
           <CommentBox task={task} />
         </div>
-        <TaskSidebar task={task} />
+        {view.isSplit ? (
+          <ReviewPanel
+            task={task}
+            saveFirst={task.can.editSolution ? saveFirst : undefined}
+            onShowSection={showSection}
+          />
+        ) : (
+          <TaskSidebar task={task} />
+        )}
       </div>
     </>
   );
@@ -112,9 +172,12 @@ function Description({ task }: { task: TaskDetail }) {
               <Field label="Title">
                 <input className="pc-input" name="title" required maxLength={200} defaultValue={task.title} autoFocus />
               </Field>
-              <Field label="Description">
-                <textarea className="pc-textarea" name="description" defaultValue={task.description} />
-              </Field>
+              <MarkdownField
+                name="description"
+                label="Description"
+                defaultValue={task.description}
+                projectId={task.project.id}
+              />
               <div className="pc-row-flex">
                 <span className="pc-spacer" />
                 <Button variant="ghost" size="sm" onClick={() => setIsEditing(false)}>
@@ -126,7 +189,7 @@ function Description({ task }: { task: TaskDetail }) {
               </div>
             </form>
           ) : task.description ? (
-            <RichText text={task.description} />
+            <MarkdownText text={task.description} />
           ) : (
             <p className="pc-muted">No description yet.</p>
           )}

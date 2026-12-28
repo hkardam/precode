@@ -7,7 +7,7 @@ import {
   type TaskSummary,
 } from '@cadence/contracts';
 import type { types } from '@slack/bolt';
-import type { Notice } from '../notices/notices.ts';
+import type { Notice, ReminderNotice } from '../notices/notices.ts';
 
 type Block = types.KnownBlock;
 type RichText = types.RichTextBlock;
@@ -123,7 +123,23 @@ export function createMessages(webOrigin: string) {
     blocks: [section(`${text}\n${link(task)}`), { type: 'actions', elements: [openButton(task)] }],
   });
 
-  function notice({ kind, to, by, task, text }: Notice): Message {
+  function reminder({ project, items }: ReminderNotice): Message {
+    const rows = items.slice(0, maxRows).map((item) => `• ${link(item)} (${escape(item.reason)})`);
+    const hidden = items.length - rows.length;
+    const title = `Today in ${escape(project.name)}`;
+    return {
+      text: title,
+      blocks: [
+        section(`*${title}*`),
+        ...rows.map(section),
+        ...(hidden > 0 ? [context(`And ${hidden} more <${webOrigin}/projects/${project.id}/issues|in Cadence>.`)] : []),
+      ],
+    };
+  }
+
+  function notice(given: Notice): Message {
+    if (given.kind === 'reminder') return reminder(given);
+    const { kind, to, by, task, text } = given;
     const name = escape(by.name);
     const quote = text ? `\n${quoted(text)}` : '';
     const simple = (sentence: string): Message => ({

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { createSection, type Section } from '@cadence/contracts';
-import { ne } from 'drizzle-orm';
+import { botMention, createSection, personLink, type Section } from '@cadence/contracts';
+import { isNotNull, ne } from 'drizzle-orm';
 import { outbox, projectMembers, projects, slackChannels, tasks } from '../src/db/schema.ts';
 import { deliverNext } from '../src/modules/notices/delivery.ts';
 import { createSlack } from '../src/modules/slack/index.ts';
@@ -69,6 +69,14 @@ async function submitted(title = 'Delivery OTP', body = 'Send a code.') {
   await t.db.delete(outbox);
   return aarav.api.submit(task.key, { version: saved.version });
 }
+
+test('keeps one connection open instead of dropping it at the first check', async () => {
+  const opened = () => slack.calls.filter((call) => call.method === 'apps.connections.open').length;
+  const before = opened();
+  // The library checks the connection every 1.7 seconds.
+  await Bun.sleep(2000);
+  expect(opened()).toBe(before);
+});
 
 describe('reviewing', () => {
   test('a submitted solution reaches the reviewer, who approves it from the message', async () => {
@@ -253,7 +261,46 @@ describe('commands', () => {
   });
 });
 
+describe('a project where the bot is off', () => {
+  test('stays out of every answer and dialog', async () => {
+    const task = await submitted('Hidden from chat');
+    await t.db.update(projects).set({ botMode: 'off' });
+    try {
+      await slack.command('UNeha', `review ${task.key}`);
+      expect((await slack.next('reply')).text).toContain('turned off');
+      await slack.press('UNeha', 'approve', JSON.stringify({ key: task.key, version: task.version }));
+      expect((await slack.next('reply')).text).toContain('turned off');
+      expect((await neha.api.task(task.key)).status).toBe('submitted');
+      await slack.command('UNeha', 'tasks');
+      expect((await slack.next('reply')).text).toBe('Nothing is waiting for you.');
+      await slack.command('UNeha', 'new Something');
+      expect((await slack.next('reply')).text).toContain('no project');
+    } finally {
+      await t.db.update(projects).set({ botMode: 'auto_remind' });
+    }
+  });
+});
+
 describe('delivery', () => {
+  test('sends the daily reminder to the linked channel', async () => {
+    await neha.api.createTask({
+      title: 'Late <!channel>',
+      projectId: project.id,
+      assigneeId: aarav.id,
+      reviewerId: neha.id,
+      dueOn: '2020-01-01',
+    });
+    await t.db.delete(outbox);
+    await t.db.insert(slackChannels).values({ projectId: project.id, channelId: 'CPROJECT' }).onConflictDoNothing();
+    await t.db.insert(outbox).values({ remindProjectId: project.id });
+    await deliver();
+    const message = await slack.next('chat.postMessage');
+    expect(message.text).toBe('Today in Delivery Tracker');
+    expect(JSON.stringify(message.blocks)).toContain('overdue');
+    expect(JSON.stringify(message.blocks)).not.toContain('<!channel>');
+    await t.db.delete(slackChannels);
+  });
+
   const due = () => t.db.update(outbox).set({ availableAt: new Date() });
 
   test('tries again after a failure, without repeating what arrived', async () => {
@@ -304,6 +351,41 @@ describe('delivery', () => {
     await deliver();
     expect((await slack.next('chat.postMessage')).channel).toBe('UNeha');
     expect(slack.calls.filter((c) => c.method === 'chat.postMessage')).toEqual([]);
+  });
+
+  test('tells people who are mentioned in a new task, but not twice', async () => {
+    await t.db.delete(outbox);
+    const reader = await member('Kiran');
+    await t.db.insert(projectMembers).values({ projectId: project.id, userId: reader.id, role: 'guest' }).onConflictDoNothing();
+    await neha.api.createTask({
+      title: 'Cap retries',
+      description: `Ask ${personLink(reader)} and ${personLink(aarav)} about **limits**.`,
+      projectId: project.id,
+      assigneeId: aarav.id,
+      reviewerId: neha.id,
+    });
+    await deliver();
+    const told = slack.calls.splice(0).filter((call) => call.method === 'chat.postMessage');
+    expect(told.map((call) => call.body.channel).toSorted()).toEqual(['UAarav', 'UKiran']);
+    expect(JSON.stringify(told)).toContain('Ask @Kiran and @Aarav about limits.');
+  });
+
+  test('tells people who are mentioned in questions and in every kind of reply', async () => {
+    const reader = await member('Meera');
+    await t.db.insert(projectMembers).values({ projectId: project.id, userId: reader.id, role: 'guest' });
+    const task = await submitted();
+    const hello = (from: string) => `${personLink(reader)} from **${from}** ${botMention}`;
+    const asked = await neha.api.addNote(task.key, { sectionId: task.sections[0]!.id, kind: 'question', text: hello('question') });
+    await aarav.api.replyToNote(asked.notes[0]!.id, { text: hello('note reply') });
+    const commented = await aarav.api.addComment(task.key, { text: 'Nobody here' });
+    await neha.api.replyToComment(commented.comments[0]!.id, { text: hello('comment reply') });
+    await t.db.delete(outbox).where(isNotNull(outbox.activityId));
+    await deliver();
+    const told = slack.calls.splice(0).filter((call) => call.method === 'chat.postMessage');
+    expect(told.map((call) => call.body.channel)).toEqual(['UMeera', 'UMeera', 'UMeera']);
+    for (const from of ['question', 'note reply', 'comment reply']) {
+      expect(JSON.stringify(told)).toContain(`> @Meera from ${from} @Cadence`);
+    }
   });
 
   test('tells nobody who has left the project, or who never belonged to it', async () => {

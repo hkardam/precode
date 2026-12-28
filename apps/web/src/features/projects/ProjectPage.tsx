@@ -1,14 +1,12 @@
 import { projectRoleLabels, type Project } from '@cadence/contracts';
-import { Badge, Button, Chip, EmptyState } from '@cadence/ui';
+import { Badge, Button, EmptyState } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router';
 import { queries } from '../../lib/api.ts';
 import { plural } from '../../lib/format.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
 import { NewTaskDialog } from '../tasks/NewTaskDialog.tsx';
-import { InvitesCard } from './InvitesCard.tsx';
-import { PeopleCard } from './PeopleCard.tsx';
 
 export function ProjectPage() {
   const { id } = useParams();
@@ -37,8 +35,28 @@ export function ProjectPage() {
 
 function ProjectDetails({ project }: { project: Project }) {
   const [isCreating, setIsCreating] = useState(false);
+  const { pathname } = useLocation();
+  const tabBar = useRef<HTMLElement>(null);
+  // On a phone the bar scrolls, and the open tab may be out of sight.
+  useEffect(() => {
+    const bar = tabBar.current;
+    const open = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (bar && open) bar.scrollLeft = open.offsetLeft - bar.offsetLeft - (bar.clientWidth - open.offsetWidth) / 2;
+  }, [pathname]);
   const total = Object.values(project.taskCounts).reduce((sum, count) => sum + count, 0);
   const open = total - (project.taskCounts.done ?? 0);
+  const tabs = [
+    { to: '', label: 'Overview' },
+    { to: 'issues', label: 'Issues', count: open },
+    { to: 'activity', label: 'Activity' },
+    { to: 'cadence', label: 'Cadence', mark: '⭐' },
+    ...(project.can.manage
+      ? [
+          { to: 'integrations', label: 'Integrations' },
+          { to: 'settings', label: 'Settings' },
+        ]
+      : []),
+  ];
   return (
     <>
       <title>{`${project.name} · Cadence`}</title>
@@ -49,27 +67,30 @@ function ProjectDetails({ project }: { project: Project }) {
         <h1>{project.name}</h1>
         <Badge>You are a {projectRoleLabels[project.role].toLowerCase()}</Badge>
         <span className="pc-spacer" />
-        <Link className="pc-btn" to={`/tasks?project=${project.id}`}>
-          {total ? plural(open, 'open task') : 'Task board'}
-        </Link>
         {project.can.createTasks && (
           <Button variant="primary" icon="plus" onClick={() => setIsCreating(true)}>
             New task
           </Button>
         )}
-        {(project.client || project.description) && (
-          <p className="sub">{[project.client, project.description].filter(Boolean).join(' · ')}</p>
-        )}
-        {project.repos.length > 0 && (
-          <div className="chips">
-            {project.repos.map((repo) => (
-              <Chip key={repo}>{repo}</Chip>
-            ))}
-          </div>
-        )}
       </div>
-      <PeopleCard project={project} />
-      {project.can.manage && <InvitesCard project={project} />}
+      <nav ref={tabBar} className="pc-tabs project-tabs" aria-label={project.name}>
+        {tabs.map(({ to, label, mark, count }) => (
+          <NavLink key={label} to={to} end={!to} className="pc-tab">
+            {mark && (
+              <span className="project-tabs__mark" aria-hidden="true">
+                {mark}
+              </span>
+            )}
+            {label}
+            {count ? (
+              <span className="pc-count" title={plural(count, 'open task')}>
+                {count}
+              </span>
+            ) : null}
+          </NavLink>
+        ))}
+      </nav>
+      <Outlet context={project} />
       {isCreating && <NewTaskDialog projectId={project.id} onClose={() => setIsCreating(false)} />}
     </>
   );

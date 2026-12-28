@@ -6,7 +6,9 @@ import { noticesFor, receiverKey, type Notice } from './notices.ts';
 export interface Messenger {
   name: string;
   /** Resolves when sent, or when it never can be, such as to someone without an account there. Throws to try again. */
-  send: (notice: Notice) => Promise<void>;
+  send: (notice: Notice, receiver: string) => Promise<void>;
+  /** For apps that reach several places with one notice. Each is then tried and remembered on its own. */
+  receivers?: (notice: Notice) => Promise<string[]>;
 }
 
 const minute = 60_000;
@@ -74,12 +76,14 @@ export async function deliverNext(
     const notices = messengers.length ? await noticesFor(db, event) : [];
     for (const messenger of messengers) {
       for (const notice of notices) {
-        const key = `${messenger.name}:${receiverKey(notice)}`;
-        if (sentTo.includes(key)) continue;
-        await messenger.send(notice);
-        // Remembered one by one, so a retry never repeats a message that arrived.
-        sentTo.push(key);
-        await db.update(outbox).set({ sentTo }).where(eq(outbox.id, event.id));
+        for (const receiver of (await messenger.receivers?.(notice)) ?? [receiverKey(notice)]) {
+          const key = `${messenger.name}:${receiver}`;
+          if (sentTo.includes(key)) continue;
+          await messenger.send(notice, receiver);
+          // Remembered one by one, so a retry never repeats a message that arrived.
+          sentTo.push(key);
+          await db.update(outbox).set({ sentTo }).where(eq(outbox.id, event.id));
+        }
       }
     }
     await db.delete(outbox).where(eq(outbox.id, event.id));

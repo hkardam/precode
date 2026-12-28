@@ -10,18 +10,20 @@ import { authRoutes, requireActor } from './modules/auth/routes.ts';
 import { tokenRoutes } from './modules/auth/token-routes.ts';
 import { checkRoutes } from './modules/checks/routes.ts';
 import { dashboardRoutes } from './modules/dashboard/routes.ts';
+import { googleRoutes, integrationRoutes, type IntegrationOptions } from './modules/integrations/routes.ts';
 import { inviteRoutes, memberRoutes } from './modules/members/routes.ts';
 import { projectRoutes } from './modules/projects/routes.ts';
 import { noteRoutes, solutionRoutes } from './modules/solutions/routes.ts';
-import { taskRoutes } from './modules/tasks/routes.ts';
+import { commentRoutes, taskRoutes } from './modules/tasks/routes.ts';
 
 export interface AppOptions {
   db: Db;
   webOrigin: string;
+  integrations: IntegrationOptions;
   logError?: (error: unknown) => void;
 }
 
-export function createApp({ db, webOrigin, logError = console.error }: AppOptions) {
+export function createApp({ db, webOrigin, integrations, logError = console.error }: AppOptions) {
   const app = new Hono<AppEnv>().basePath('/api');
 
   app.use(secureHeaders());
@@ -48,8 +50,11 @@ export function createApp({ db, webOrigin, logError = console.error }: AppOption
   app.route('/dashboard', dashboardRoutes(db));
   app.route('/projects', projectRoutes(db));
   app.route('/projects/:projectId', memberRoutes(db, { webOrigin }));
+  app.route('/projects/:projectId', integrationRoutes(db, integrations));
+  app.route('/google', googleRoutes(db, integrations, { webOrigin, logError }));
   app.route('/tasks', taskRoutes(db));
   app.route('/tasks', solutionRoutes(db));
+  app.route('/comments', commentRoutes(db));
   app.route('/notes', noteRoutes(db));
 
   app.notFound(() => {
