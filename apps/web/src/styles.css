@@ -2615,7 +2615,7 @@ h3.sec__title {
   display: none;
 }
 
-/* Four pages only fit on one line of a phone without their icons. */
+/* The pages only fit on one line of a phone without their icons. */
 @media (max-width: 480px) {
   .pc-nav__item {
     padding-inline: var(--space-1);
@@ -2661,4 +2661,129 @@ h3.sec__title {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* The assistant fills the window, and only its messages scroll */
+.assistant {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: var(--space-4);
+  height: calc(100dvh - 2 * var(--space-5));
+  min-height: 420px;
+}
+
+.assistant__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.assistant__list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.assistant__item {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.assistant__item:hover {
+  background: var(--surface-200);
+}
+
+.assistant__item[aria-current="page"] {
+  background: var(--brand-soft);
+}
+
+.assistant__item > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chat__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat__log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+}
+
+.chat__messages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.chat__message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat__message--user {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+  white-space: pre-wrap;
+}
+
+.chat__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.chat__form .pc-textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 200px;
+  resize: none;
+}
+
+.chat__form .form-error, .chat__form .hint {
+  flex-basis: 100%;
+}
+
+.prompt-field {
+  min-height: 120px;
+}
+
+@media (max-width: 860px) {
+  .assistant {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    /* Below the menu, which takes two lines on a phone. */
+    height: calc(100dvh - 160px);
+  }
+  .assistant__list ul {
+    max-height: 104px;
+  }
 }

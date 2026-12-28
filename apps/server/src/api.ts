@@ -1,8 +1,9 @@
 import { createApp } from './app.ts';
 import { config } from './config.ts';
 import { connect } from './db/client.ts';
-import { sendOut } from './lib/outbound.ts';
+import { sendOut, sendUntilStopped } from './lib/outbound.ts';
 import { createSealer } from './lib/seal.ts';
+import { createLlm } from './modules/assistant/llm.ts';
 import { createLiveBoards } from './modules/boards/live.ts';
 import { startCalendarSync } from './modules/integrations/calendar.ts';
 import { createChannelMessenger } from './modules/integrations/channels.ts';
@@ -24,6 +25,7 @@ const app = createApp({
   live,
   webOrigin,
   integrations: { sealer, send: sendOut, google, gitlabUrl, hasSlackApp: config.slack !== null },
+  llm: config.llm && createLlm({ ...config.llm, send: sendUntilStopped }),
 });
 const server = Bun.serve({
   port: config.port,

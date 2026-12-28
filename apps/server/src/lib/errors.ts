@@ -1,5 +1,5 @@
 export class AppError extends Error {
-  readonly status: 400 | 401 | 403 | 404 | 409 | 429;
+  readonly status: 400 | 401 | 403 | 404 | 409 | 429 | 502;
   readonly code: string;
 
   constructor(status: AppError['status'], code: string, message: string) {

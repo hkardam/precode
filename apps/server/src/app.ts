@@ -9,6 +9,8 @@ import { AppError, notFound } from './lib/errors.ts';
 import type { AppEnv } from './lib/http.ts';
 import { authRoutes, requireActor } from './modules/auth/routes.ts';
 import { tokenRoutes } from './modules/auth/token-routes.ts';
+import type { Llm } from './modules/assistant/llm.ts';
+import { assistantRoutes, promptRoutes } from './modules/assistant/routes.ts';
 import type { LiveBoards } from './modules/boards/live.ts';
 import { boardLinkRoutes, boardRoutes, projectBoardRoutes } from './modules/boards/routes.ts';
 import { checkRoutes } from './modules/checks/routes.ts';
@@ -25,12 +27,14 @@ export interface AppOptions {
   webOrigin: string;
   live: LiveBoards;
   integrations: IntegrationOptions;
+  /** Null when no model is set up. */
+  llm: Llm | null;
   logError?: (error: unknown) => void;
 }
 
 const isPicturePath = (path: string) => /^\/api\/boards\/[^/]+\/files\//.test(path);
 
-export function createApp({ db, webOrigin, live, integrations, logError = console.error }: AppOptions) {
+export function createApp({ db, webOrigin, live, integrations, llm, logError = console.error }: AppOptions) {
   const app = new Hono<AppEnv>().basePath('/api');
 
   app.use(secureHeaders());
@@ -63,6 +67,8 @@ export function createApp({ db, webOrigin, live, integrations, logError = consol
   app.route('/projects/:projectId', integrationRoutes(db, integrations));
   app.route('/projects/:projectId', documentRoutes(db));
   app.route('/projects/:projectId', projectBoardRoutes(db));
+  app.route('/projects/:projectId', promptRoutes(db));
+  app.route('/assistant', assistantRoutes(db, { llm, logError }));
   app.route('/boards', boardRoutes(db, { webOrigin, live, sealer: integrations.sealer, hasSlackApp: integrations.hasSlackApp }));
   app.route('/google', googleRoutes(db, integrations, { webOrigin, logError }));
   app.route('/tasks', taskRoutes(db));

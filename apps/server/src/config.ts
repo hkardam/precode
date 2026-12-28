@@ -1,3 +1,4 @@
+import { llmProviderSchema } from '@cadence/contracts';
 import { z } from 'zod';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -17,6 +18,10 @@ const env = z
     GOOGLE_CLIENT_ID: optional(z.string()),
     GOOGLE_CLIENT_SECRET: optional(z.string()),
     GITLAB_URL: z.preprocess((given) => given || undefined, z.url({ protocol: /^https?$/ }).default('https://gitlab.com')),
+    LLM_PROVIDER: z.preprocess((given) => given || undefined, llmProviderSchema.default('gemini')),
+    LLM_URL: optional(z.url({ protocol: /^https?$/ })),
+    LLM_MODEL: optional(z.string()),
+    LLM_API_KEY: optional(z.string()),
     SLACK_BOT_TOKEN: optional(z.string().startsWith('xoxb-', 'should be the bot token, which starts with xoxb-')),
     SLACK_APP_TOKEN: optional(z.string().startsWith('xapp-', 'should be the app-level token, which starts with xapp-')),
   })
@@ -25,6 +30,9 @@ const env = z
   })
   .refine((given) => !given.GOOGLE_CLIENT_ID === !given.GOOGLE_CLIENT_SECRET, {
     message: 'Google Calendar needs both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET',
+  })
+  .refine((given) => given.LLM_PROVIDER === 'gemini' || given.LLM_MODEL, {
+    message: 'LLM_PROVIDER needs LLM_MODEL as well, unless it is gemini',
   })
   .parse(process.env);
 
@@ -39,6 +47,11 @@ export const config = {
   google:
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
       ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+      : null,
+  /** A server of your own may not need a key, so an address is enough. */
+  llm:
+    env.LLM_API_KEY || env.LLM_URL
+      ? { provider: env.LLM_PROVIDER, url: env.LLM_URL, model: env.LLM_MODEL, apiKey: env.LLM_API_KEY }
       : null,
   slack:
     env.SLACK_BOT_TOKEN && env.SLACK_APP_TOKEN

@@ -1,6 +1,7 @@
 import { createClient, type ProjectRole } from '@cadence/contracts';
 import type { Send } from '../src/lib/outbound.ts';
 import { createSealer } from '../src/lib/seal.ts';
+import type { Llm } from '../src/modules/assistant/llm.ts';
 import { createLiveBoards } from '../src/modules/boards/live.ts';
 import { createGoogle } from '../src/modules/integrations/google.ts';
 import { googleCallbackPath } from '../src/modules/integrations/routes.ts';
@@ -20,7 +21,7 @@ const refuse: Send = async (url) => {
 };
 
 /** Each test file gets its own database, so files never see each other's data. */
-export async function startTestApp(name: string, send: Send = refuse, { hasSlackApp = false } = {}) {
+export async function startTestApp(name: string, send: Send = refuse, { hasSlackApp = false, llm = null }: { hasSlackApp?: boolean; llm?: Llm | null } = {}) {
   const database = `cadence_test_${name}`;
   const admin = postgres(`${serverUrl}/postgres`, { max: 1, onnotice: () => {} });
   await admin.unsafe(`drop database if exists ${database} with (force)`);
@@ -40,6 +41,7 @@ export async function startTestApp(name: string, send: Send = refuse, { hasSlack
     live,
     webOrigin,
     integrations: { sealer, send, google, gitlabUrl: 'https://gitlab.com', hasSlackApp },
+    llm,
     logError,
   });
   const passwordHash = await Bun.password.hash(password, { algorithm: 'argon2id', memoryCost: 1024, timeCost: 1 });

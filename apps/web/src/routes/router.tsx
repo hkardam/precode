@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router';
+import { AssistantPage } from '../features/assistant/AssistantPage.tsx';
 import { SignInPage } from '../features/auth/SignInPage.tsx';
 import { SignUpPage } from '../features/auth/SignUpPage.tsx';
 import { BoardPage } from '../features/boards/BoardPage.tsx';
@@ -37,6 +38,7 @@ export const router = createBrowserRouter([
           { path: '/tasks/:key', element: <TaskPage /> },
           { path: '/boards', element: <BoardsPage /> },
           { path: '/boards/:id', element: <BoardPage /> },
+          { path: '/assistant/:id?', element: <AssistantPage /> },
           { path: '/projects', element: <ProjectsPage /> },
           {
             path: '/projects/:id',

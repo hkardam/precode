@@ -55,6 +55,9 @@ function Navigation() {
       <NavItem to="/boards" icon="whiteboard">
         Whiteboards
       </NavItem>
+      <NavItem to="/assistant" icon="assistant">
+        Assistant
+      </NavItem>
       <span className="pc-spacer" />
       <div className="pc-nav__user">
         <div className="pc-row-flex pc-nav__me">

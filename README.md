@@ -135,6 +135,26 @@ How it works:
 - Open boards are merged in memory (`apps/server/src/modules/boards/live.ts`), so run one API server. Several would need a way to pass changes between them.
 - A board holds up to 8 MB of shapes and 50 MB of pictures, each picture up to 4 MB.
 
+## Assistant
+
+**Assistant** in the main menu is a chat with a language model. Conversations are saved, and only their owner sees them. The model gets the messages of the conversation and nothing else: it can't see projects, tasks or documents yet.
+
+It is off until `apps/server/.env` says which model to use. For Gemini, the default, a key from [Google AI Studio](https://aistudio.google.com/apikey) is enough:
+
+| | `LLM_PROVIDER` | `LLM_API_KEY` | `LLM_MODEL` | `LLM_URL` |
+|---|---|---|---|---|
+| Gemini | `gemini` | required | `gemini-flash-latest` if empty | |
+| GPT | `openai` | required | required | |
+| Claude | `anthropic` | required | required | |
+| Ollama | `openai` | | required | `http://localhost:11434/v1` |
+| LM Studio, vLLM and others that speak OpenAI's API | `openai` | if yours needs one | required | its address, up to `/v1` |
+
+- Everything that differs between providers is in `apps/server/src/modules/assistant/llm.ts`. The rest of the server only knows its `Llm` interface.
+- Everyone with an account can use it, on the server's key. There is no limit per person yet, so set a spending limit with the provider, and add one before opening Cadence to the internet.
+- Answers are streamed, so a reverse proxy must not buffer `/api/assistant/messages`.
+
+Maintainers can write a project's prompts under **Settings → Cadence**: its personality, how it summarises and replies to issues, and its protocol. They are only stored for now, and nothing reads them yet.
+
 ## The task page
 
 **View** at the top of a task sets how it looks: the status and its buttons pinned to the top, a split view with everything the review raised next to the solution, and whether the change log is shown. The choices are kept in the browser, like the theme.
@@ -178,6 +198,7 @@ Local development needs no configuration. To change a port or the database, copy
 
 1. Email: verifying addresses, resetting passwords and sending invitations
 2. Comparing the code in a merge request with the approved solution, as part of `cadence check`
-3. The rest of a project's **Cadence** tab: turning the solution and approval steps on or off, and tags
-4. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
-5. `apps/desktop`, in Electron
+3. Letting the assistant see projects, follow their Cadence prompts, and answer when `@Cadence` is mentioned
+4. The rest of a project's **Cadence** tab: turning the solution and approval steps on or off, and tags
+5. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
+6. `apps/desktop`, in Electron

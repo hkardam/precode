@@ -1,5 +1,6 @@
 import {
   activityKindSchema,
+  chatMessageSchema,
   botModeSchema,
   channelKindSchema,
   linkAccessSchema,
@@ -41,6 +42,7 @@ export const activityKindEnum = pgEnum('activity_kind', values(activityKindSchem
 export const botModeEnum = pgEnum('bot_mode', values(botModeSchema.options));
 export const channelKindEnum = pgEnum('channel_kind', values(channelKindSchema.options));
 export const linkAccessEnum = pgEnum('link_access', values(linkAccessSchema.options));
+export const chatRoleEnum = pgEnum('chat_role', values(chatMessageSchema.shape.role.options));
 export const trackerProviderEnum = pgEnum('tracker_provider', values(trackerProviderSchema.options));
 
 const id = () => uuid().primaryKey().defaultRandom();
@@ -105,6 +107,47 @@ export const projects = pgTable('projects', {
   lastRemindedOn: date(),
   createdAt: createdAt(),
 });
+
+/** A project's instructions for Cadence. Without a row, none are set. */
+export const projectPrompts = pgTable('project_prompts', {
+  projectId: uuid()
+    .primaryKey()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  personality: text().notNull(),
+  replies: text().notNull(),
+  protocol: text().notNull(),
+});
+
+/** Someone's chats with the assistant. Nobody else can see them. */
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    updatedAt: at().notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId, t.updatedAt)],
+);
+
+/** Always saved as a question with its answer. */
+export const conversationMessages = pgTable(
+  'conversation_messages',
+  {
+    /** Also the order. */
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    conversationId: uuid()
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    role: chatRoleEnum().notNull(),
+    text: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.conversationId, t.id)],
+);
 
 /** Who belongs to a project. Everything in a project is invisible to everyone else. */
 export const projectMembers = pgTable(

@@ -7,6 +7,7 @@ import { api, messageOf, queries } from '../../lib/api.ts';
 import { plural } from '../../lib/format.ts';
 import { showToast } from '../../lib/toast.ts';
 import { MaintainersOnly } from './MaintainersOnly.tsx';
+import { PromptsCard } from './PromptsCard.tsx';
 import { useProject } from './useProject.ts';
 
 export function ProjectSettings() {
@@ -16,6 +17,7 @@ export function ProjectSettings() {
       <title>{`Settings · ${project.name} · Cadence`}</title>
       <DetailsCard project={project} />
       <ReposCard project={project} />
+      <PromptsCard project={project} />
       <DangerCard project={project} />
     </MaintainersOnly>
   );
@@ -165,7 +167,7 @@ function DangerCard({ project }: { project: Project }) {
     await api.deleteProject(project.id, { confirmName });
     showToast(`Deleted ${project.name}.`);
     await navigate('/projects');
-    for (const queryKey of [['documents', project.id], ['boards'], ['members', project.id], ['integrations', project.id], ['activity', project.id]]) {
+    for (const queryKey of [['documents', project.id], ['boards'], ['members', project.id], ['integrations', project.id], ['prompts', project.id], ['activity', project.id]]) {
       client.removeQueries({ queryKey });
     }
     client.setQueryData(queries.projects().queryKey, (all) => all?.filter(({ id }) => id !== project.id));

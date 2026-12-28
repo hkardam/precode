@@ -1,3 +1,4 @@
+export * from './assistant.ts';
 export * from './boards.ts';
 export * from './client.ts';
 export * from './documents.ts';

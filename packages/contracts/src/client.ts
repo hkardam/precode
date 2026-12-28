@@ -1,5 +1,14 @@
 import { z } from 'zod';
 import {
+  answerEventSchema,
+  assistantSchema,
+  conversationSchema,
+  projectPromptsSchema,
+  type AnswerEvent,
+  type AskAssistantInput,
+  type ProjectPrompts,
+} from './assistant.ts';
+import {
   boardFileSchema,
   boardLinkPreviewSchema,
   boardSchema,
@@ -82,6 +91,9 @@ export class ApiError extends Error {
   }
 }
 
+const offline = () =>
+  new ApiError(0, 'offline', 'Could not reach Cadence. Check your connection and try again.');
+
 export interface ClientOptions {
   /** Empty for the web app, which is served from the same origin as the API. */
   baseUrl?: string;
@@ -95,7 +107,7 @@ export function createClient({
   token,
   fetch: send = (url, init) => fetch(url, init),
 }: ClientOptions = {}) {
-  async function request<T>(method: string, path: string, schema: z.ZodType<T> | null, body?: unknown): Promise<T> {
+  async function open(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
     let response: Response;
     try {
       response = await send(`${baseUrl}/api${path}`, {
@@ -106,22 +118,52 @@ export function createClient({
           ...(body !== undefined && { 'content-type': 'application/json' }),
         },
         ...(body !== undefined && { body: JSON.stringify(body) }),
+        ...(signal && { signal }),
       });
     } catch {
-      throw new ApiError(0, 'offline', 'Could not reach Cadence. Check your connection and try again.');
+      throw offline();
     }
     if (!response.ok) {
       const parsed = errorSchema.safeParse(await response.json().catch(() => null));
       if (parsed.success) throw new ApiError(response.status, parsed.data.error.code, parsed.data.error.message);
       throw new ApiError(response.status, 'unexpected', `Cadence returned an unexpected error (${response.status}).`);
     }
+    return response;
+  }
+
+  async function request<T>(method: string, path: string, schema: z.ZodType<T> | null, body?: unknown): Promise<T> {
+    const response = await open(method, path, body);
     return schema ? schema.parse(await response.json()) : (undefined as T);
+  }
+
+  /** Resolves once the answer is complete and saved. */
+  async function ask(input: AskAssistantInput, onEvent: (event: AnswerEvent) => void, signal?: AbortSignal) {
+    const response = await open('POST', '/assistant/messages', input, signal);
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let rest = '';
+    while (true) {
+      const { done, value } = await reader.read().catch(() => {
+        throw offline();
+      });
+      // Without an end, the connection was cut.
+      if (done) throw offline();
+      const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
+      rest = lines.pop()!;
+      for (const line of lines) {
+        const event = answerEventSchema.parse(JSON.parse(line));
+        if (event.type === 'error') throw new ApiError(response.status, event.code, event.message);
+        onEvent(event);
+        if (event.type === 'end') return;
+      }
+    }
   }
 
   const task = (key: string) => `/tasks/${encodeURIComponent(key)}`;
   const project = (id: string) => `/projects/${encodeURIComponent(id)}`;
   const document = (projectId: string, id: string) => `${project(projectId)}/documents/${encodeURIComponent(id)}`;
   const folder = (projectId: string, id: string) => `${project(projectId)}/folders/${encodeURIComponent(id)}`;
+  const conversation = (id: string) => `/assistant/conversations/${encodeURIComponent(id)}`;
   const board = (id: string) => `/boards/${encodeURIComponent(id)}`;
   const boardLink = (secret: string) => `/board-links/${encodeURIComponent(secret)}`;
   const boardFile = (id: string, fileId: string) => `${board(id)}/files/${encodeURIComponent(fileId)}`;
@@ -176,6 +218,16 @@ export function createClient({
       request('DELETE', `${project(projectId)}/trackers/${encodeURIComponent(id)}`, integrationsSchema),
     importIssues: (projectId: string, trackerId: string, input: ImportIssuesInput) =>
       request('POST', `${project(projectId)}/trackers/${encodeURIComponent(trackerId)}/import`, importResultSchema, input),
+
+    assistant: () => request('GET', '/assistant', assistantSchema),
+    conversation: (id: string) => request('GET', conversation(id), conversationSchema),
+    deleteConversation: (id: string) => request<void>('DELETE', conversation(id), null),
+    askAssistant: ask,
+    /** Closing the connection should be enough, but a proxy in between may not pass that on. */
+    stopAnswer: (conversationId: string) => request<void>('POST', `${conversation(conversationId)}/stop`, null),
+    projectPrompts: (projectId: string) => request('GET', `${project(projectId)}/prompts`, projectPromptsSchema),
+    updateProjectPrompts: (projectId: string, input: ProjectPrompts) =>
+      request('PUT', `${project(projectId)}/prompts`, projectPromptsSchema, input),
 
     boards: () => request('GET', '/boards', z.array(boardSchema)),
     projectBoards: (projectId: string) => request('GET', `${project(projectId)}/boards`, projectBoardsSchema),
