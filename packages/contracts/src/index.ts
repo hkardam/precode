@@ -1,4 +1,5 @@
 export * from './client.ts';
+export * from './documents.ts';
 export * from './enums.ts';
 export * from './integrations.ts';
 export * from './mentions.ts';

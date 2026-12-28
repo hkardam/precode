@@ -59,6 +59,22 @@ export const queries = {
       initialPageParam: undefined as string | undefined,
       getNextPageParam: (page) => (page.hasMore ? page.entries.at(-1)?.id : undefined),
     }),
+  documents: (projectId: string) =>
+    queryOptions({ queryKey: ['documents', projectId], queryFn: () => api.documents(projectId) }),
+  document: (projectId: string, id: string) =>
+    queryOptions({ queryKey: ['document', projectId, id], queryFn: () => api.document(projectId, id) }),
+  documentVersions: (projectId: string, id: string) =>
+    queryOptions({
+      queryKey: ['document-versions', projectId, id],
+      queryFn: () => api.documentVersions(projectId, id),
+    }),
+  documentVersion: (projectId: string, id: string, version: number) =>
+    queryOptions({
+      queryKey: ['document-version', projectId, id, version],
+      queryFn: () => api.documentVersion(projectId, id, version),
+      // What was saved once never changes.
+      staleTime: Infinity,
+    }),
   invite: (secret: string) => queryOptions({ queryKey: ['invite', secret], queryFn: () => api.invite(secret) }),
   tasks: (filter: TaskFilter) =>
     queryOptions({ queryKey: ['tasks', filter], queryFn: () => api.tasks(filter), placeholderData: keepPreviousData }),

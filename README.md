@@ -109,6 +109,14 @@ Comments, questions, suggestions and change requests use the same editor as desc
 - A change request stays open until its author or the assignee resolves it, or the solution is approved. Submitting again with open requests shows a warning, but is allowed.
 - `@Cadence` can be mentioned, but is only a placeholder for an agent that doesn't exist yet.
 
+## Documents
+
+Each project keeps documents under **Cadence → Documents**: text, Markdown, JSON, XML, HTML, CSS and JavaScript, as UTF-8 and up to 1 MB each. Guests can read them, everyone else in the project can add and change them, and only the creator or a maintainer can delete one. A folder has to be empty before it can be deleted.
+
+- The editor is [CodeMirror](https://codemirror.net), which is open source (MIT). Markdown is edited as it is written, because the editor for descriptions would lose front matter, footnotes and HTML.
+- Every save is a new version. **History** compares them and puts an old one back. When two people edit at once, the second to save compares both texts first.
+- A preview of HTML, CSS or JavaScript uses the other files of its folder, by name. It runs in a sandboxed frame that can't reach the session or anything in Cadence, and scripts only run after **Run scripts**. Keep it that way: never give that frame `allow-same-origin`, and never serve a document as a page from the server.
+
 ## The task page
 
 **View** at the top of a task sets how it looks: the status and its buttons pinned to the top, a split view with everything the review raised next to the solution, and whether the change log is shown. The choices are kept in the browser, like the theme.
@@ -152,6 +160,6 @@ Local development needs no configuration. To change a port or the database, copy
 
 1. Email: verifying addresses, resetting passwords and sending invitations
 2. Comparing the code in a merge request with the approved solution, as part of `cadence check`
-3. A project's **Cadence** tab: documents, turning the solution and approval steps on or off, and tags
+3. The rest of a project's **Cadence** tab: turning the solution and approval steps on or off, and tags
 4. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
 5. `apps/desktop`, in Electron

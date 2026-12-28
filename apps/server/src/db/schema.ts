@@ -210,6 +210,70 @@ export const trackers = pgTable(
   (t) => [uniqueIndex('trackers_repo_key').on(t.projectId, t.provider, sql`lower(${t.path})`)],
 );
 
+/** Folders of a project's documents. The top level has no row. */
+export const folders = pgTable(
+  'folders',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    parentId: uuid().references((): AnyPgColumn => folders.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    createdAt: createdAt(),
+  },
+  // At the top level the project stands in for the folder, because nulls never count as equal.
+  (t) => [
+    uniqueIndex('folders_name_key').on(sql`coalesce(${t.parentId}, ${t.projectId})`, sql`lower(${t.name})`),
+    index().on(t.projectId),
+  ],
+);
+
+/** The ending of the name says what type it is. */
+export const documents = pgTable(
+  'documents',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    folderId: uuid().references(() => folders.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    /** The current one. Its text is in document_versions. */
+    version: integer().notNull().default(1),
+    createdById: uuid()
+      .notNull()
+      .references(() => users.id),
+    updatedById: uuid()
+      .notNull()
+      .references(() => users.id),
+    updatedAt: at().notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('documents_name_key').on(sql`coalesce(${t.folderId}, ${t.projectId})`, sql`lower(${t.name})`),
+    index().on(t.projectId),
+    index().on(t.folderId),
+  ],
+);
+
+/** Every text a document has had, the current one included. */
+export const documentVersions = pgTable(
+  'document_versions',
+  {
+    documentId: uuid()
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    version: integer().notNull(),
+    content: text().notNull(),
+    savedById: uuid()
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.documentId, t.version] })],
+);
+
 export const tasks = pgTable(
   'tasks',
   {

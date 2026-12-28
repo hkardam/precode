@@ -1,5 +1,17 @@
 import { z } from 'zod';
 import {
+  documentDetailSchema,
+  documentTreeSchema,
+  documentVersionDetailSchema,
+  documentVersionSchema,
+  folderSchema,
+  type CreateDocumentInput,
+  type CreateFolderInput,
+  type RenameFolderInput,
+  type SaveDocumentInput,
+  type UpdateDocumentInput,
+} from './documents.ts';
+import {
   importResultSchema,
   integrationsSchema,
   type AddChannelInput,
@@ -96,6 +108,8 @@ export function createClient({
 
   const task = (key: string) => `/tasks/${encodeURIComponent(key)}`;
   const project = (id: string) => `/projects/${encodeURIComponent(id)}`;
+  const document = (projectId: string, id: string) => `${project(projectId)}/documents/${encodeURIComponent(id)}`;
+  const folder = (projectId: string, id: string) => `${project(projectId)}/folders/${encodeURIComponent(id)}`;
   const search = (values: Record<string, string | undefined>) => {
     const query = new URLSearchParams(
       Object.entries(values).filter((entry): entry is [string, string] => Boolean(entry[1])),
@@ -147,6 +161,25 @@ export function createClient({
       request('DELETE', `${project(projectId)}/trackers/${encodeURIComponent(id)}`, integrationsSchema),
     importIssues: (projectId: string, trackerId: string, input: ImportIssuesInput) =>
       request('POST', `${project(projectId)}/trackers/${encodeURIComponent(trackerId)}/import`, importResultSchema, input),
+
+    documents: (projectId: string) => request('GET', `${project(projectId)}/documents`, documentTreeSchema),
+    document: (projectId: string, id: string) => request('GET', document(projectId, id), documentDetailSchema),
+    createDocument: (projectId: string, input: CreateDocumentInput) =>
+      request('POST', `${project(projectId)}/documents`, documentDetailSchema, input),
+    updateDocument: (projectId: string, id: string, input: UpdateDocumentInput) =>
+      request('PATCH', document(projectId, id), documentDetailSchema, input),
+    saveDocument: (projectId: string, id: string, input: SaveDocumentInput) =>
+      request('PUT', `${document(projectId, id)}/content`, documentDetailSchema, input),
+    deleteDocument: (projectId: string, id: string) => request<void>('DELETE', document(projectId, id), null),
+    documentVersions: (projectId: string, id: string) =>
+      request('GET', `${document(projectId, id)}/versions`, z.array(documentVersionSchema)),
+    documentVersion: (projectId: string, id: string, version: number) =>
+      request('GET', `${document(projectId, id)}/versions/${version}`, documentVersionDetailSchema),
+    createFolder: (projectId: string, input: CreateFolderInput) =>
+      request('POST', `${project(projectId)}/folders`, folderSchema, input),
+    renameFolder: (projectId: string, id: string, input: RenameFolderInput) =>
+      request('PATCH', folder(projectId, id), folderSchema, input),
+    deleteFolder: (projectId: string, id: string) => request<void>('DELETE', folder(projectId, id), null),
 
     members: (projectId: string) => request('GET', `${project(projectId)}/members`, z.array(memberSchema)),
     addPerson: (projectId: string, input: AddPersonInput) =>

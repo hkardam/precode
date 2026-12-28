@@ -23,6 +23,12 @@ export const canManageRole = (role: ProjectRole) => role === 'maintainer';
 export const canReviewRole = (role: ProjectRole) => role === 'maintainer' || role === 'reviewer';
 export const canWorkRole = (role: ProjectRole) => role !== 'guest';
 
+/** Whoever created a document can delete it, for as long as they may change documents at all. */
+export const documentPermissions = (document: { createdById: string }, actor: ProjectActor) => ({
+  edit: canWorkRole(actor.role),
+  delete: canManageRole(actor.role) || (canWorkRole(actor.role) && actor.id === document.createdById),
+});
+
 /** Every rule about who may do what, in one place. The web app, bots and CLI all go through this. */
 export function permissionsFor(task: TaskFacts, actor: ProjectActor): TaskPermissions {
   const isWorker = canWorkRole(actor.role);

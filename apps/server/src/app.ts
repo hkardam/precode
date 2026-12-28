@@ -10,6 +10,7 @@ import { authRoutes, requireActor } from './modules/auth/routes.ts';
 import { tokenRoutes } from './modules/auth/token-routes.ts';
 import { checkRoutes } from './modules/checks/routes.ts';
 import { dashboardRoutes } from './modules/dashboard/routes.ts';
+import { documentRoutes } from './modules/documents/routes.ts';
 import { googleRoutes, integrationRoutes, type IntegrationOptions } from './modules/integrations/routes.ts';
 import { inviteRoutes, memberRoutes } from './modules/members/routes.ts';
 import { projectRoutes } from './modules/projects/routes.ts';
@@ -51,6 +52,7 @@ export function createApp({ db, webOrigin, integrations, logError = console.erro
   app.route('/projects', projectRoutes(db));
   app.route('/projects/:projectId', memberRoutes(db, { webOrigin }));
   app.route('/projects/:projectId', integrationRoutes(db, integrations));
+  app.route('/projects/:projectId', documentRoutes(db));
   app.route('/google', googleRoutes(db, integrations, { webOrigin, logError }));
   app.route('/tasks', taskRoutes(db));
   app.route('/tasks', solutionRoutes(db));
