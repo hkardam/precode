@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon.tsx';
 
 const join = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ');
@@ -58,6 +58,41 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
       {children}
       {hint && <span className="hint">{hint}</span>}
     </label>
+  );
+}
+
+export interface SwitchProps {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+export function Switch({ label, hint, checked, disabled, onChange }: SwitchProps) {
+  const id = useId();
+  return (
+    <div className="switch">
+      <label className="switch__text" htmlFor={id}>
+        <span className="body-strong">{label}</span>
+        {hint && (
+          <span className="small pc-muted" id={`${id}-hint`}>
+            {hint}
+          </span>
+        )}
+      </label>
+      <input
+        id={id}
+        className="switch__input"
+        type="checkbox"
+        role="switch"
+        aria-label={label}
+        aria-describedby={hint && `${id}-hint`}
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </div>
   );
 }
 

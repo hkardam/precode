@@ -11,4 +11,6 @@ export * from './repos.ts';
 export * from './requests.ts';
 export * from './rules.ts';
 export * from './sections.ts';
+export * from './tags.ts';
 export * from './task-key.ts';
+export * from './views.ts';

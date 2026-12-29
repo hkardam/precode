@@ -442,6 +442,63 @@
   gap: var(--space-3);
 }
 
+.switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.switch__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.switch__input {
+  appearance: none;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-300);
+  cursor: pointer;
+}
+
+.switch__input::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+  transition: transform .15s;
+}
+
+.switch__input:checked {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+
+.switch__input:checked::before {
+  background: var(--on-brand);
+  transform: translateX(16px);
+}
+
+.switch__input:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch__input::before {
+    transition: none;
+  }
+}
+
 a.pc-tab {
   display: inline-flex;
   align-items: center;
@@ -593,4 +650,66 @@ fieldset.field > legend {
 
 .pc-select--full {
   width: 100%;
+}
+
+/* A searchable list in a popover. Picker.tsx places it next to its button. */
+.picker {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: var(--space-1);
+  background: var(--surface-000);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+}
+
+.picker .picker__search {
+  width: 100%;
+}
+
+.picker__list {
+  max-height: 240px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.picker__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  font: 400 14px/20px var(--font-sans);
+  cursor: pointer;
+}
+
+.picker__option--active {
+  background: var(--surface-200);
+}
+
+.picker__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker__option svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke: var(--brand);
+  fill: none;
+  stroke-width: 1.75;
+}
+
+.picker__none {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--ink-muted);
 }

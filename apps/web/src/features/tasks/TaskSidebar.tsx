@@ -1,11 +1,22 @@
-import type { Member, TaskDetail, UpdateTaskInput, UserRef } from '@cadence/contracts';
+import {
+  rhythmDescriptions,
+  rhythmLabels,
+  rhythmSchema,
+  type Member,
+  type TaskDetail,
+  type UpdateTaskInput,
+  type UserRef,
+} from '@cadence/contracts';
 import { Avatar, Button, Chip } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { api, queries, useTaskChange } from '../../lib/api.ts';
-import { dueLabel, plural, splitList } from '../../lib/format.ts';
+import { dueLabel, plural } from '../../lib/format.ts';
+import { TagChip } from '../../lib/TagChip.tsx';
 import { showToast } from '../../lib/toast.ts';
+import { RhythmSelect } from './RhythmSelect.tsx';
+import { TagPicker } from './TagPicker.tsx';
 
 export function TaskSidebar({ task }: { task: TaskDetail }) {
   const people = new Map(
@@ -50,23 +61,39 @@ export function TaskSidebar({ task }: { task: TaskDetail }) {
           />
         )}
       />
+      {task.rhythm && (
+        <Detail
+          task={task}
+          label="Rhythm"
+          canEdit={task.can.setRhythm}
+          value={
+            <span>
+              {rhythmLabels[task.rhythm]}
+              <span className="small pc-muted"> · {rhythmDescriptions[task.rhythm]}</span>
+            </span>
+          }
+          editor={(save) => (
+            <RhythmSelect
+              aria-label="Rhythm"
+              autoFocus
+              value={task.rhythm ?? undefined}
+              onChange={(event) => save({ rhythm: rhythmSchema.parse(event.target.value) })}
+            />
+          )}
+        />
+      )}
       <Detail
         task={task}
-        label="Labels"
+        label="Tags"
         value={
-          task.labels.length ? (
-            task.labels.map((label) => <Chip key={label}>{label}</Chip>)
+          task.tags.length ? (
+            task.tags.map((tag) => <TagChip key={tag.name} tag={tag} />)
           ) : (
             <span className="pc-muted">None yet</span>
           )
         }
         editor={(save) => (
-          <SmallForm
-            name="labels"
-            label="Labels, separated by commas"
-            defaultValue={task.labels.join(', ')}
-            onSave={(text) => save({ labels: splitList(text) })}
-          />
+          <TagsForm task={task} onSave={(tags) => save({ tags })} />
         )}
       />
       <Detail
@@ -144,11 +171,12 @@ function Section({ label, action, children }: { label: string; action?: ReactNod
 interface DetailProps {
   task: TaskDetail;
   label: string;
+  canEdit?: boolean;
   value: ReactNode;
   editor: (save: (input: UpdateTaskInput) => void) => ReactNode;
 }
 
-function Detail({ task, label, value, editor }: DetailProps) {
+function Detail({ task, label, canEdit = task.can.updateDetails, value, editor }: DetailProps) {
   const change = useTaskChange(task.key);
   const [isEditing, setIsEditing] = useState(false);
   const save = (input: UpdateTaskInput) =>
@@ -158,7 +186,7 @@ function Detail({ task, label, value, editor }: DetailProps) {
     <Section
       label={label}
       action={
-        task.can.updateDetails && (
+        canEdit && (
           <Button
             variant="ghost"
             size="sm"
@@ -214,6 +242,23 @@ function PersonSelect({ label, projectId, value, allow, describe, onChange }: Pe
           </option>
         ))}
     </select>
+  );
+}
+
+function TagsForm({ task, onSave }: { task: TaskDetail; onSave: (tags: string[]) => void }) {
+  const projects = useQuery(queries.projects());
+  const [tags, setTags] = useState(task.tags);
+  const project = projects.data?.find(({ id }) => id === task.project.id);
+  if (!project) return <span className="pc-muted">{projects.isError ? 'Couldn’t load tags' : 'Loading…'}</span>;
+  return (
+    <div className="stack-sm">
+      <TagPicker project={project} value={tags} onChange={setTags} />
+      <div>
+        <Button size="sm" variant="primary" onClick={() => onSave(tags.map(({ name }) => name))}>
+          Save
+        </Button>
+      </div>
+    </div>
   );
 }
 

@@ -8,7 +8,7 @@ import { assertMaintains, projectOf } from './access.ts';
 import { canManageRole, canWorkRole, type Actor } from '../tasks/policy.ts';
 
 const toProject = (
-  { id, name, client, description, repos }: typeof projects.$inferSelect,
+  { id, name, client, description, repos, tags, isCadenceOn, checksPlanChanges }: typeof projects.$inferSelect,
   role: ProjectRole,
   taskCounts: Project['taskCounts'],
 ): Project => ({
@@ -17,6 +17,9 @@ const toProject = (
   client,
   description,
   repos,
+  tags,
+  isCadenceOn,
+  checksPlanChanges,
   taskCounts,
   role,
   can: { manage: canManageRole(role), createTasks: canWorkRole(role) },

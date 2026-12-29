@@ -223,3 +223,50 @@ describe('review notes', () => {
     expect((await failure(lead.api.resolveNote('not-an-id'))).status).toBe(404);
   });
 });
+
+describe('rhythm', () => {
+  const taskWith = async (rhythm?: 'free' | 'plan' | 'review', projectId = project.id) =>
+    otherLead.api.createTask({ title: 'Fix', projectId, assigneeId: dev.id, reviewerId: lead.id, ...(rhythm && { rhythm }) });
+  const check = async (taskKey: string) => (await dev.api.check({ taskKey, repo: null })).outcome;
+
+  test('free work starts without a solution', async () => {
+    const { key } = await taskWith('free');
+    expect(await check(key)).toBe('passed');
+    expect(await dev.api.start(key)).toMatchObject({ status: 'in_progress', approvedBy: null });
+  });
+
+  test('planned work starts once a solution is submitted, but not after changes are requested', async () => {
+    const { key } = await taskWith('plan');
+    expect((await failure(dev.api.start(key))).code).toBe('wrong_status');
+    expect(await check(key)).toBe('failed');
+    await dev.api.saveSolution(key, { version: 0, sections: [text('Plan')] });
+    await dev.api.submit(key, { version: 1 });
+    expect(await check(key)).toBe('passed');
+    await lead.api.requestChanges(key, { version: 1, text: 'Not like this.' });
+    expect((await failure(dev.api.start(key))).code).toBe('wrong_status');
+    await dev.api.submit(key, { version: 1 });
+    expect((await dev.api.start(key)).status).toBe('in_progress');
+  });
+
+  test('is review unless chosen, and only the creator or a maintainer can lower it', async () => {
+    const { key, rhythm } = await taskWith();
+    expect(rhythm).toBe('review');
+    expect((await failure(dev.api.updateTask(key, { rhythm: 'free' }))).status).toBe(403);
+    const changed = await otherLead.api.updateTask(key, { rhythm: 'free' });
+    expect(changed.activity.at(-1)).toMatchObject({ kind: 'details_changed', detail: 'rhythm to Free' });
+    await dev.api.start(key);
+    expect((await failure(otherLead.api.updateTask(key, { rhythm: 'review' }))).code).toBe('wrong_status');
+  });
+
+  test('has no effect while Cadence is off', async () => {
+    const boss = await t.addUser('Bo');
+    const { id } = await t.addProject({ maintainer: [boss, otherLead], reviewer: lead, developer: dev }, { name: 'Off' });
+    const { key } = await taskWith('free', id);
+    await boss.api.updateProject(id, { isCadenceOn: false });
+    expect((await dev.api.task(key)).rhythm).toBeNull();
+    expect((await failure(dev.api.start(key))).code).toBe('wrong_status');
+    expect(await check(key)).toBe('failed');
+    expect((await failure(taskWith('free', id))).status).toBe(400);
+    expect((await taskWith(undefined, id)).rhythm).toBeNull();
+  });
+});

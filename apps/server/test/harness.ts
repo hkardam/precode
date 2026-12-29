@@ -1,4 +1,4 @@
-import { createClient, type ProjectRole } from '@cadence/contracts';
+import { createClient, defaultTagColor, type ProjectRole } from '@cadence/contracts';
 import type { Send } from '../src/lib/outbound.ts';
 import { createSealer } from '../src/lib/seal.ts';
 import type { Llm } from '../src/modules/assistant/llm.ts';
@@ -71,9 +71,9 @@ export async function startTestApp(name: string, send: Send = refuse, { hasSlack
   /** People are given as their role and whoever has it. */
   async function addProject(
     people: Partial<Record<ProjectRole, { id: string } | { id: string }[]>>,
-    { name = 'Delivery Tracker', repos = ['delivery-web', 'delivery-api'] } = {},
+    { name = 'Delivery Tracker', repos = ['delivery-web', 'delivery-api'], tags = [] as string[] } = {},
   ) {
-    const [project] = await db.insert(projects).values({ name, repos }).returning();
+    const [project] = await db.insert(projects).values({ name, repos, tags: tags.map((tag) => ({ name: tag, color: defaultTagColor })) }).returning();
     if (!project) throw new Error('Project was not created');
     const members = (Object.entries(people) as [ProjectRole, { id: string } | { id: string }[]][]).flatMap(
       ([role, who]) => [who].flat().map(({ id }) => ({ projectId: project.id, userId: id, role })),

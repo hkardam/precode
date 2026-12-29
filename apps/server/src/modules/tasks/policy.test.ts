@@ -10,6 +10,8 @@ const task = (status: TaskStatus, changes: Partial<TaskFacts> = {}): TaskFacts =
   assigneeId: 'author',
   reviewerId: 'reviewer',
   submittedById: status === 'open' || status === 'draft' ? null : 'author',
+  rhythm: 'review',
+  isCadenceOn: true,
   ...changes,
 });
 const statusesWhere = (permission: keyof TaskPermissions, id: string, role: ProjectRole) =>
@@ -34,6 +36,25 @@ describe('permissions', () => {
     expect(permissionsFor(own, person('author', 'maintainer')).review).toBe(false);
     const reassigned = task('submitted', { assigneeId: 'other', reviewerId: 'author' });
     expect(permissionsFor(reassigned, person('author', 'maintainer')).review).toBe(false);
+  });
+
+  test('the rhythm decides when the assignee may start, but only while Cadence is on', () => {
+    const startsIn = (changes: Partial<TaskFacts>) =>
+      taskStatusSchema.options.filter(
+        (status) => permissionsFor(task(status, changes), person('author', 'developer')).start,
+      );
+    expect(startsIn({ rhythm: 'free' })).toEqual(['open', 'draft', 'submitted', 'changes', 'approved']);
+    expect(startsIn({ rhythm: 'plan' })).toEqual(['submitted', 'approved']);
+    expect(startsIn({ rhythm: 'review' })).toEqual(['approved']);
+    expect(startsIn({ rhythm: 'free', isCadenceOn: false })).toEqual(['approved']);
+  });
+
+  test('the creator and maintainers set the rhythm until work starts', () => {
+    const beforeWork: TaskStatus[] = ['open', 'draft', 'submitted', 'changes', 'approved'];
+    expect(statusesWhere('setRhythm', 'creator', 'developer')).toEqual(beforeWork);
+    expect(statusesWhere('setRhythm', 'someone', 'maintainer')).toEqual(beforeWork);
+    expect(statusesWhere('setRhythm', 'author', 'developer')).toEqual([]);
+    expect(statusesWhere('setRhythm', 'reviewer', 'reviewer')).toEqual([]);
   });
 
   test('guests can only comment', () => {

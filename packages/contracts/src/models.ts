@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { projectRoleSchema, taskStatusSchema } from './enums.ts';
+import { projectRoleSchema, rhythmSchema, taskStatusSchema } from './enums.ts';
 import { sectionsSchema } from './sections.ts';
+import { tagSchema } from './tags.ts';
 
 const timestamp = z.iso.datetime();
 export const dateSchema = z.iso.date();
@@ -50,6 +51,12 @@ export const projectSchema = z.object({
   client: z.string(),
   description: z.string(),
   repos: z.array(z.string()),
+  /** What its tasks can be tagged with. */
+  tags: z.array(tagSchema),
+  /** The main switch for Cadence. Tasks only have a rhythm while it is on. */
+  isCadenceOn: z.boolean(),
+  /** Run a diff check after each plan change. Only stored for now. Keeps its value while Cadence is off. */
+  checksPlanChanges: z.boolean(),
   taskCounts: z.partialRecord(taskStatusSchema, z.number()),
   /** The signed-in user's role here, and what it allows. */
   role: projectRoleSchema,
@@ -67,7 +74,9 @@ export const taskSummarySchema = z.object({
   assignee: userRefSchema,
   reviewer: userRefSchema,
   dueOn: dateSchema.nullable(),
-  labels: z.array(z.string()),
+  tags: z.array(tagSchema),
+  /** Null while Cadence is off in the project. A solution then always needs approval. */
+  rhythm: rhythmSchema.nullable(),
   repos: z.array(z.string()),
   branch: z.string().nullable(),
   /** Where the task came from, if it was imported from another tracker. */
@@ -207,6 +216,7 @@ export const openChangeRequests = ({ comments }: Pick<TaskDetail, 'comments'>): 
 /** Decided by the server, so no app has to repeat the permission rules. */
 export const taskPermissionsSchema = z.object({
   updateDetails: z.boolean(),
+  setRhythm: z.boolean(),
   comment: z.boolean(),
   editSolution: z.boolean(),
   withdraw: z.boolean(),

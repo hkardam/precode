@@ -1,8 +1,11 @@
 import {
   activityQuerySchema,
+  addTagSchema,
   confirmProjectSchema,
   createProjectSchema,
+  removeTagSchema,
   updateProjectSchema,
+  updateTagSchema,
 } from '@cadence/contracts';
 import { Hono } from 'hono';
 import type { Db } from '../../db/client.ts';
@@ -11,6 +14,7 @@ import type { LiveBoards } from '../boards/live.ts';
 import { findProjectActivity } from '../tasks/repository.ts';
 import { projectOf } from './access.ts';
 import { createProject, deleteProject, listProjects, removeAllTasks, updateProject } from './service.ts';
+import { addTag, removeTag, updateTag } from './tags.ts';
 
 export function projectRoutes(db: Db, { live }: { live: LiveBoards }) {
   return new Hono<AppEnv>()
@@ -29,6 +33,18 @@ export function projectRoutes(db: Db, { live }: { live: LiveBoards }) {
     .delete('/:projectId/tasks', async (c) => {
       const input = await readBody(c, confirmProjectSchema);
       return c.json({ removed: await removeAllTasks(db, c.var.actor, projectIdFrom(c), input) });
+    })
+    .post('/:projectId/tags', async (c) => {
+      await addTag(db, c.var.actor, projectIdFrom(c), await readBody(c, addTagSchema));
+      return c.body(null, 204);
+    })
+    .patch('/:projectId/tags', async (c) => {
+      await updateTag(db, c.var.actor, projectIdFrom(c), await readBody(c, updateTagSchema));
+      return c.body(null, 204);
+    })
+    .delete('/:projectId/tags', async (c) => {
+      await removeTag(db, c.var.actor, projectIdFrom(c), await readBody(c, removeTagSchema));
+      return c.body(null, 204);
     })
     .get('/:projectId/activity', async (c) => {
       const { project } = await projectOf(db, c.var.actor, projectIdFrom(c));

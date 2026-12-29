@@ -22,6 +22,7 @@ import { projectRoutes } from './modules/projects/routes.ts';
 import { ruleRoutes, ruleTemplateRoutes } from './modules/rules/routes.ts';
 import { noteRoutes, solutionRoutes } from './modules/solutions/routes.ts';
 import { commentRoutes, taskRoutes } from './modules/tasks/routes.ts';
+import { viewRoutes } from './modules/views/routes.ts';
 
 export interface AppOptions {
   db: Db;
@@ -70,6 +71,7 @@ export function createApp({ db, webOrigin, live, integrations, llm, logError = c
   app.route('/projects/:projectId', projectBoardRoutes(db));
   app.route('/projects/:projectId', ruleRoutes(db));
   app.route('/projects/:projectId', promptRoutes(db));
+  app.route('/projects/:projectId', viewRoutes(db));
   app.route('/rule-templates', ruleTemplateRoutes(db));
   app.route('/assistant', assistantRoutes(db, { llm, logError }));
   app.route('/boards', boardRoutes(db, { webOrigin, live, sealer: integrations.sealer, hasSlackApp: integrations.hasSlackApp }));

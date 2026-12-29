@@ -1,3 +1,4 @@
+import { searchOptions } from './Picker.tsx';
 import { describe, expect, test } from 'bun:test';
 import { layoutDiagram, parseDiagram } from './diagram-layout.ts';
 import { initialsOf } from './primitives.tsx';
@@ -26,4 +27,10 @@ describe('diagrams', () => {
 
 test('initials', () => {
   expect(['Aarav K.', 'Neha', 'Mary Ann Lee', '  '].map(initialsOf)).toEqual(['AK', 'N', 'ML', '']);
+});
+
+test('a picker lists what starts with the search first', () => {
+  const options = ['debug', 'Bug', 'ui'].map((label) => ({ label }));
+  expect(searchOptions(options, ' bu ').map(({ label }) => label)).toEqual(['Bug', 'debug']);
+  expect(searchOptions(options, '')).toHaveLength(3);
 });

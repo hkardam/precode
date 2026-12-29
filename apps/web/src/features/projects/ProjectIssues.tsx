@@ -6,7 +6,7 @@ export function ProjectIssues() {
   return (
     <>
       <title>{`Issues · ${project.name} · Cadence`}</title>
-      <TaskBrowser projectId={project.id} />
+      <TaskBrowser project={project} />
     </>
   );
 }

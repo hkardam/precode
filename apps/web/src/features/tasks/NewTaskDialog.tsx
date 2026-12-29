@@ -1,14 +1,16 @@
-import type { CreateTaskInput, Project } from '@cadence/contracts';
+import { rhythmSchema, type CreateTaskInput, type Project, type Tag } from '@cadence/contracts';
 import { Button, Dialog, Field } from '@cadence/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, messageOf, queries, storeTask } from '../../lib/api.ts';
-import { isoDay, plural, splitList } from '../../lib/format.ts';
+import { isoDay, plural } from '../../lib/format.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
 import { MarkdownField } from '../../lib/markdown/index.tsx';
 import { showToast } from '../../lib/toast.ts';
 import { useMe } from '../auth/useMe.ts';
+import { RhythmSelect } from './RhythmSelect.tsx';
+import { TagPicker } from './TagPicker.tsx';
 
 export function NewTaskDialog({ projectId, onClose }: { projectId?: string; onClose: () => void }) {
   const client = useQueryClient();
@@ -68,6 +70,7 @@ function NewTaskForm({ projects, projectId: preset, onCreate }: NewTaskFormProps
   const me = useMe();
   const [projectId, setProjectId] = useState(projects.find((p) => p.id === preset)?.id ?? projects[0]?.id ?? '');
   const [assigneeId, setAssigneeId] = useState('');
+  const [tags, setTags] = useState<Tag[]>([]);
   /** Null until someone chooses, so it can start as the person creating the task. */
   const [chosenReviewerId, setReviewerId] = useState<string | null>(null);
   const project = projects.find(({ id }) => id === projectId);
@@ -83,7 +86,8 @@ function NewTaskForm({ projects, projectId: preset, onCreate }: NewTaskFormProps
 
   function chooseProject(id: string) {
     setProjectId(id);
-    // The people belong to the previous project.
+    // The people and tags belong to the previous project.
+    setTags([]);
     setAssigneeId('');
     setReviewerId(null);
   }
@@ -91,6 +95,7 @@ function NewTaskForm({ projects, projectId: preset, onCreate }: NewTaskFormProps
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const rhythm = form.get('rhythm');
     onCreate({
       title: String(form.get('title')),
       description: String(form.get('description')),
@@ -98,7 +103,8 @@ function NewTaskForm({ projects, projectId: preset, onCreate }: NewTaskFormProps
       assigneeId,
       reviewerId,
       dueOn: String(form.get('dueOn')) || null,
-      labels: splitList(String(form.get('labels'))),
+      tags: tags.map(({ name }) => name),
+      ...(rhythm && { rhythm: rhythmSchema.parse(rhythm) }),
       repos: form.getAll('repos').map(String),
     });
   }
@@ -193,9 +199,15 @@ function NewTaskForm({ projects, projectId: preset, onCreate }: NewTaskFormProps
           </div>
         </fieldset>
       )}
-      <Field label="Labels" hint="Separate labels with commas.">
-        <input className="pc-input" name="labels" placeholder="agent-ready, security" />
-      </Field>
+      {project.isCadenceOn && (
+        <Field label="Rhythm" hint="Decides when work on the task may start.">
+          <RhythmSelect key={projectId} name="rhythm" defaultValue="review" />
+        </Field>
+      )}
+      <fieldset className="field checks-field">
+        <legend>Tags</legend>
+        <TagPicker project={project} value={tags} onChange={setTags} />
+      </fieldset>
     </form>
   );
 }

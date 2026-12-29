@@ -237,3 +237,52 @@ describe('invitations', () => {
     expect(await t.db.select().from(invites).where(eq(invites.projectId, second.id))).toEqual([]);
   });
 });
+
+test('maintainers change the Cadence switches, and everyone in the project sees them', async () => {
+  const [mia, dan] = [await t.addUser('Mia'), await t.addUser('Dan')];
+  const { id } = await t.addProject({ maintainer: mia, developer: dan });
+  const seen = async () => (await dan.api.projects()).find((project) => project.id === id);
+  expect(await seen()).toMatchObject({ isCadenceOn: true, checksPlanChanges: false });
+  await mia.api.updateProject(id, { checksPlanChanges: true });
+  await mia.api.updateProject(id, { isCadenceOn: false });
+  expect(await seen()).toMatchObject({ isCadenceOn: false, checksPlanChanges: true });
+  expect((await failure(dan.api.updateProject(id, { isCadenceOn: true }))).status).toBe(403);
+});
+
+describe('tags', () => {
+  test('maintainers manage them, and changes reach the tasks that have them', async () => {
+    const [ines, joao] = [await t.addUser('Ines'), await t.addUser('Joao')];
+    const { id } = await t.addProject({ maintainer: ines, developer: joao }, { name: 'Tagged' });
+    const tags = async () => (await joao.api.projects()).find((project) => project.id === id)?.tags.map(({ name }) => name);
+    const tagsOf = async (key: string) => (await joao.api.task(key)).tags.map(({ name }) => name);
+    await ines.api.addTag(id, { name: 'security' });
+    await ines.api.addTag(id, { name: ' Bug ' });
+    expect(await tags()).toEqual(['Bug', 'security']);
+    expect((await failure(ines.api.addTag(id, { name: 'BUG' }))).code).toBe('name_taken');
+    expect((await failure(joao.api.addTag(id, { name: 'mine' }))).status).toBe(403);
+
+    const people = { assigneeId: joao.id, reviewerId: ines.id };
+    const { key } = await joao.api.createTask({ title: 'Fix', projectId: id, ...people, tags: ['security', 'Bug'] });
+    expect((await failure(ines.api.updateTag(id, { name: 'Bug', newName: 'Security' }))).code).toBe('name_taken');
+    await ines.api.updateTag(id, { name: 'Bug', newName: 'bug' });
+    expect(await tagsOf(key)).toEqual(['security', 'bug']);
+    await ines.api.removeTag(id, { name: 'security' });
+    expect(await tagsOf(key)).toEqual(['bug']);
+    expect(await tags()).toEqual(['bug']);
+    expect((await failure(joao.api.updateTask(key, { tags: ['security'] }))).status).toBe(400);
+    expect((await failure(ines.api.removeTag(id, { name: 'security' }))).status).toBe(404);
+  });
+  test('have a colour, which can change on its own', async () => {
+    const kai = await t.addUser('Kai');
+    const { id } = await t.addProject({ maintainer: kai }, { name: 'Colourful' });
+    await kai.api.addTag(id, { name: 'bug', color: '#E5484D' });
+    await kai.api.addTag(id, { name: 'idea' });
+    const tags = async () => (await kai.api.projects())[0]!.tags;
+    expect(await tags()).toMatchObject([{ name: 'bug', color: '#e5484d' }, { name: 'idea' }]);
+    await kai.api.updateTag(id, { name: 'bug', color: '#123456' });
+    expect((await tags())[0]).toEqual({ name: 'bug', color: '#123456' });
+    await kai.api.updateTag(id, { name: 'bug', newName: 'defect' });
+    expect((await tags())[0]).toEqual({ name: 'defect', color: '#123456' });
+    expect((await failure(kai.api.addTag(id, { name: 'x', color: 'red;' }))).status).toBe(400);
+  });
+});

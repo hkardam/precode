@@ -33,7 +33,7 @@ export function PromptsCard({ project }: { project: Project }) {
     <section className="pc-card" aria-labelledby="prompts-title">
       <div className="pc-card__head">
         <h2 className="pc-card__title" id="prompts-title">
-          Cadence
+          Prompts
         </h2>
       </div>
       <Loaded query={prompts}>{(saved) => <PromptsForm project={project} saved={saved} />}</Loaded>
@@ -49,7 +49,7 @@ function PromptsForm({ project, saved }: { project: Project; saved: ProjectPromp
     mutationFn: () => api.updateProjectPrompts(project.id, prompts),
     onSuccess: (result) => {
       client.setQueryData(queries.projectPrompts(project.id).queryKey, result);
-      showToast('Cadence settings saved.');
+      showToast('Prompts saved.');
     },
   });
 
@@ -79,7 +79,7 @@ function PromptsForm({ project, saved }: { project: Project; saved: ProjectPromp
       )}
       <div>
         <Button type="submit" variant="primary" disabled={!isChanged || save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save Cadence settings'}
+          {save.isPending ? 'Saving…' : 'Save prompts'}
         </Button>
       </div>
     </form>

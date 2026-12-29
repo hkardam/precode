@@ -6,8 +6,15 @@ import { dueLabel, plural, timeAgo } from '../../lib/format.ts';
 import { MarkdownField } from '../../lib/markdown/index.tsx';
 import { showToast } from '../../lib/toast.ts';
 
+interface ReviewBoxProps {
+  task: TaskDetail;
+  /** Saves what is being written, because starting work closes the editor. */
+  saveFirst: () => Promise<unknown>;
+  isPinned?: boolean;
+}
+
 /** Says where the task stands and offers the one or two things this person can do about it. */
-export function ReviewBox({ task, isPinned = false }: { task: TaskDetail; isPinned?: boolean }) {
+export function ReviewBox({ task, saveFirst, isPinned = false }: ReviewBoxProps) {
   const change = useTaskChange(task.key);
   const [isRequesting, setIsRequesting] = useState(false);
   const { can, assignee, reviewer } = task;
@@ -17,6 +24,29 @@ export function ReviewBox({ task, isPinned = false }: { task: TaskDetail; isPinn
   const act = (run: () => Promise<TaskDetail>, done: string) =>
     change.mutate(run, { onSuccess: () => showToast(done) });
 
+  const start = can.start && (
+    <Button
+      variant="primary"
+      icon="branch"
+      disabled={change.isPending}
+      onClick={() =>
+        act(async () => {
+          await saveFirst();
+          return api.start(task.key);
+        }, 'Started. The branch name is in the sidebar.')
+      }
+    >
+      Start work
+    </Button>
+  );
+  const approvedBy = task.approvedBy && `approved by ${task.approvedBy.name}`;
+  /** What the assignee is asked for depends on what the rhythm needs before work may start. */
+  const firstStep = {
+    free: 'Start work, or write a solution first',
+    plan: 'Write and submit the solution, then start work',
+    review: 'Write the solution, then submit it for review',
+  }[task.rhythm ?? 'review'];
+
   function content(): { tone: Tone; icon: IconName; title: string; detail: string; actions?: ReactNode } {
     switch (task.status) {
       case 'open':
@@ -25,16 +55,22 @@ export function ReviewBox({ task, isPinned = false }: { task: TaskDetail; isPinn
           tone: 'pending',
           icon: 'edit',
           title: can.editSolution
-            ? 'Write the solution, then submit it for review'
+            ? firstStep
             : `Waiting for ${assignee.name} to ${task.status === 'open' ? 'write' : 'finish'} the solution`,
           detail: `Reviewer: ${reviewer.name} · ${dueLabel(task.dueOn)}`,
+          actions: start,
         };
       case 'submitted': {
         const submitted = task.submittedAt ? `Submitted ${timeAgo(task.submittedAt)}` : 'Submitted';
         return {
           tone: 'review',
           icon: 'send',
-          title: can.review ? `${assignee.name} is waiting for your review` : `Waiting for ${reviewer.name} to review`,
+          title:
+            task.rhythm === 'free' || task.rhythm === 'plan'
+              ? `Submitted. ${assignee.name} can start without waiting for the review`
+              : can.review
+                ? `${assignee.name} is waiting for your review`
+                : `Waiting for ${reviewer.name} to review`,
           detail: `${submitted} · ${plural(task.sections.length, 'section')}${notes}`,
           actions: can.review ? (
             <>
@@ -52,14 +88,17 @@ export function ReviewBox({ task, isPinned = false }: { task: TaskDetail; isPinn
               </Button>
             </>
           ) : (
-            can.withdraw && (
-              <Button
-                disabled={change.isPending}
-                onClick={() => act(() => api.withdraw(task.key), 'Back in draft. Submit it again when you’re done.')}
-              >
-                Withdraw to edit
-              </Button>
-            )
+            <>
+              {can.withdraw && (
+                <Button
+                  disabled={change.isPending}
+                  onClick={() => act(() => api.withdraw(task.key), 'Back in draft. Submit it again when you’re done.')}
+                >
+                  Withdraw to edit
+                </Button>
+              )}
+              {start}
+            </>
           ),
         };
       }
@@ -71,6 +110,7 @@ export function ReviewBox({ task, isPinned = false }: { task: TaskDetail; isPinn
           detail: can.editSolution
             ? `Update the solution, then submit it again${notes}`
             : `Waiting for ${assignee.name} to update the solution${notes}`,
+          actions: start,
         };
       case 'approved':
         return {
@@ -89,16 +129,7 @@ export function ReviewBox({ task, isPinned = false }: { task: TaskDetail; isPinn
                   Revoke
                 </Button>
               )}
-              {can.start && (
-                <Button
-                  variant="primary"
-                  icon="branch"
-                  disabled={change.isPending}
-                  onClick={() => act(() => api.start(task.key), 'Started. The branch name is in the sidebar.')}
-                >
-                  Start work
-                </Button>
-              )}
+              {start}
             </>
           ),
         };
@@ -107,7 +138,7 @@ export function ReviewBox({ task, isPinned = false }: { task: TaskDetail; isPinn
           tone: 'review',
           icon: 'branch',
           title: 'Being built',
-          detail: `On ${task.branch ?? 'a branch'} · approved by ${task.approvedBy?.name ?? reviewer.name}`,
+          detail: `On ${task.branch ?? 'a branch'} · ${approvedBy ?? 'started without an approval'}`,
           actions: can.finish && (
             <Button
               variant="primary"
@@ -124,7 +155,7 @@ export function ReviewBox({ task, isPinned = false }: { task: TaskDetail; isPinn
           tone: 'approved',
           icon: 'check',
           title: 'Done',
-          detail: `Approved by ${task.approvedBy?.name ?? reviewer.name} and built by ${assignee.name}`,
+          detail: `Built by ${assignee.name}${approvedBy ? ` · ${approvedBy}` : ''}`,
         };
     }
   }

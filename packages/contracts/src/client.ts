@@ -86,6 +86,8 @@ import {
   type CreateRuleTemplateInput,
   type SaveRuleInput,
 } from './rules.ts';
+import type { AddTagInput, RemoveTagInput, UpdateTagInput } from './tags.ts';
+import { savedViewSchema, type CreateViewInput, type UpdateViewInput } from './views.ts';
 
 export const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
@@ -206,6 +208,21 @@ export function createClient({
     deleteProject: (id: string, input: ConfirmProjectInput) => request<void>('DELETE', project(id), null, input),
     removeAllTasks: (id: string, input: ConfirmProjectInput) =>
       request('DELETE', `${project(id)}/tasks`, z.object({ removed: z.number() }), input),
+    addTag: (projectId: string, input: AddTagInput) =>
+      request<void>('POST', `${project(projectId)}/tags`, null, input),
+    /** A new name also reaches the tasks and views that use the tag. */
+    updateTag: (projectId: string, input: UpdateTagInput) =>
+      request<void>('PATCH', `${project(projectId)}/tags`, null, input),
+    /** Also takes it off the tasks and views that use it. */
+    removeTag: (projectId: string, input: RemoveTagInput) =>
+      request<void>('DELETE', `${project(projectId)}/tags`, null, input),
+    views: (projectId: string) => request('GET', `${project(projectId)}/views`, z.array(savedViewSchema)),
+    createView: (projectId: string, input: CreateViewInput) =>
+      request('POST', `${project(projectId)}/views`, savedViewSchema, input),
+    updateView: (projectId: string, id: string, input: UpdateViewInput) =>
+      request('PATCH', `${project(projectId)}/views/${encodeURIComponent(id)}`, savedViewSchema, input),
+    deleteView: (projectId: string, id: string) =>
+      request<void>('DELETE', `${project(projectId)}/views/${encodeURIComponent(id)}`, null),
     projectActivity: (id: string, query: ActivityQuery = {}) =>
       request('GET', `${project(id)}/activity${search(query)}`, activityPageSchema),
 

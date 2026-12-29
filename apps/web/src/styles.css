@@ -2882,3 +2882,120 @@ h3.sec__title {
     max-height: 104px;
   }
 }
+
+/* Tags may have any colour, so it is only used for a dot and a tint. The text stays readable in both themes. */
+.tag-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tag);
+}
+
+.tag-chip {
+  background: color-mix(in srgb, var(--tag) 16%, var(--surface-000));
+  font-family: var(--font-sans);
+}
+
+.tag-chip__remove {
+  display: inline-flex;
+  margin-right: -4px;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tag-chip__remove svg, .gh-side__body .tag-chip__remove svg {
+  width: 10px;
+  height: 10px;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+
+.tag-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatches input[type="radio"] {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tag);
+  cursor: pointer;
+}
+
+.swatches input[type="radio"]:checked {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.swatches input[type="radio"]:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.swatches__custom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: var(--space-2);
+}
+
+.swatches__custom input {
+  width: 32px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.views__tab[aria-pressed="true"] {
+  background: var(--surface-200);
+  color: var(--ink);
+}
+
+.toolbar .filter--on {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.list-group {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  font: 600 13px/20px var(--font-sans);
+}
+
+/* Stay together when the toolbar wraps. */
+.toolbar__layout {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.tcard__facts {
+  flex-wrap: wrap;
+  row-gap: 0;
+}

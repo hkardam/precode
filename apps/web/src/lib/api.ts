@@ -92,6 +92,7 @@ export const queries = {
   rule: (projectId: string, id: string) =>
     queryOptions({ queryKey: ['rule', projectId, id], queryFn: () => api.rule(projectId, id) }),
   ruleTemplates: () => queryOptions({ queryKey: ['rule-templates'], queryFn: api.ruleTemplates }),
+  views: (projectId: string) => queryOptions({ queryKey: ['views', projectId], queryFn: () => api.views(projectId) }),
   invite: (secret: string) => queryOptions({ queryKey: ['invite', secret], queryFn: () => api.invite(secret) }),
   tasks: (filter: TaskFilter) =>
     queryOptions({ queryKey: ['tasks', filter], queryFn: () => api.tasks(filter), placeholderData: keepPreviousData }),

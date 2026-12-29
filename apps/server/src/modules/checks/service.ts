@@ -4,18 +4,15 @@ import {
   taskNumberOf,
   type checkSchema,
   type CheckResult,
-  type TaskStatus,
 } from '@cadence/contracts';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
 import { tasks } from '../../db/schema.ts';
-import type { Actor } from '../tasks/policy.ts';
+import { mayMerge, type Actor } from '../tasks/policy.ts';
 import { findTasks } from '../tasks/repository.ts';
 
 type Finding = CheckResult['findings'][number];
-
-const approvedStatuses: TaskStatus[] = ['approved', 'in_progress', 'done'];
 
 /** Decides whether a merge request may go ahead. The command line only reports the answer. */
 export async function checkChange(
@@ -40,10 +37,10 @@ export async function checkChange(
   }
 
   const findings: Finding[] = [];
-  if (!approvedStatuses.includes(task.status)) {
+  if (!mayMerge({ ...task, rhythm: task.rhythm ?? 'review', isCadenceOn: task.rhythm !== null })) {
     findings.push({
       level: 'error',
-      message: `The solution is not approved yet. Its status is “${statusLabels[task.status]}”.`,
+      message: `The solution is not ${task.rhythm === 'plan' ? 'submitted' : 'approved'} yet. Its status is “${statusLabels[task.status]}”.`,
     });
   }
   if (repo && task.repos.length && !task.repos.some((name) => sameRepo(name, repo))) {

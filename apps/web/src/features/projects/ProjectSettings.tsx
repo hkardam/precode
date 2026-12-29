@@ -1,4 +1,4 @@
-import type { Project, UpdateProjectInput } from '@cadence/contracts';
+import type { Project } from '@cadence/contracts';
 import { Button, Dialog, EmptyState, Field } from '@cadence/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -7,8 +7,9 @@ import { api, messageOf, queries } from '../../lib/api.ts';
 import { plural } from '../../lib/format.ts';
 import { showToast } from '../../lib/toast.ts';
 import { MaintainersOnly } from './MaintainersOnly.tsx';
-import { PromptsCard } from './PromptsCard.tsx';
+import { TagsCard } from './TagsCard.tsx';
 import { useProject } from './useProject.ts';
+import { useProjectUpdate } from './useProjectUpdate.ts';
 
 export function ProjectSettings() {
   const project = useProject();
@@ -17,21 +18,10 @@ export function ProjectSettings() {
       <title>{`Settings · ${project.name} · Cadence`}</title>
       <DetailsCard project={project} />
       <ReposCard project={project} />
-      <PromptsCard project={project} />
+      <TagsCard project={project} />
       <DangerCard project={project} />
     </MaintainersOnly>
   );
-}
-
-function useProjectUpdate(project: Project) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: UpdateProjectInput) => {
-      await api.updateProject(project.id, input);
-      // Tasks show the project's name too.
-      await client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'me' });
-    },
-  });
 }
 
 function DetailsCard({ project }: { project: Project }) {
@@ -167,7 +157,7 @@ function DangerCard({ project }: { project: Project }) {
     await api.deleteProject(project.id, { confirmName });
     showToast(`Deleted ${project.name}.`);
     await navigate('/projects');
-    for (const queryKey of [['documents', project.id], ['boards'], ['members', project.id], ['integrations', project.id], ['prompts', project.id], ['activity', project.id]]) {
+    for (const queryKey of [['documents', project.id], ['boards'], ['members', project.id], ['integrations', project.id], ['prompts', project.id], ['views', project.id], ['activity', project.id]]) {
       client.removeQueries({ queryKey });
     }
     client.setQueryData(queries.projects().queryKey, (all) => all?.filter(({ id }) => id !== project.id));

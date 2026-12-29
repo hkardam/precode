@@ -13,7 +13,7 @@ beforeAll(async () => {
   lead = await t.addUser('Neha');
   dev = await t.addUser('Aarav');
   guest = await t.addUser('Sam');
-  project = await t.addProject({ reviewer: lead, developer: dev, guest });
+  project = await t.addProject({ reviewer: lead, developer: dev, guest }, { tags: ['agent-ready', 'security'] });
 });
 afterAll(async () => {
   expect(t.errors).toEqual([]);
@@ -28,7 +28,7 @@ const newTask = (changes = {}) =>
     assigneeId: dev.id,
     reviewerId: lead.id,
     dueOn: '2027-01-15',
-    labels: ['agent-ready', 'agent-ready'],
+    tags: ['agent-ready', 'agent-ready'],
     repos: ['delivery-web'],
     ...changes,
   });
@@ -39,7 +39,7 @@ describe('creating tasks', () => {
     expect(task).toMatchObject({
       status: 'open',
       dueOn: '2027-01-15',
-      labels: ['agent-ready'],
+      tags: [{ name: 'agent-ready' }],
       creator: { name: 'Neha' },
       assignee: { name: 'Aarav' },
       nextStep: null,
@@ -60,6 +60,7 @@ describe('creating tasks', () => {
       { reviewerId: guest.id },
       { assigneeId: crypto.randomUUID() },
       { repos: ['someone-elses-repo'] },
+      { tags: ['made-up'] },
       { title: '   ' },
       { dueOn: '2027-02-31' },
     ];
@@ -141,7 +142,7 @@ describe('finding tasks', () => {
 
   test('filters by person, project and text, treating % and _ as plain characters', async () => {
     const other = await t.addProject({ reviewer: lead, developer: dev }, { name: 'Checkout SDK', repos: [] });
-    const refund = await newTask({ title: 'Refund 100% of failed_orders', projectId: other.id, repos: [] });
+    const refund = await newTask({ title: 'Refund 100% of failed_orders', projectId: other.id, repos: [], tags: [] });
 
     const keys = async (filter: Parameters<typeof lead.api.tasks>[0], who = lead) =>
       (await who.api.tasks(filter)).map((x) => x.key);

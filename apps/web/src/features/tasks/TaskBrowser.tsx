@@ -1,23 +1,35 @@
-import { plainText, type TaskFilter, type TaskStatus, type TaskSummary } from '@cadence/contracts';
-import { Avatar, Chip, EmptyState, Segmented } from '@cadence/ui';
+import {
+  plainText,
+  rhythmDescriptions,
+  rhythmLabels,
+  type Project,
+  type TaskFilter,
+  type TaskSummary,
+  type ViewConfig,
+} from '@cadence/contracts';
+import { Avatar, Button, EmptyState, Picker, Segmented, type PickerOption } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { queries } from '../../lib/api.ts';
 import { dueLabel } from '../../lib/format.ts';
 import { Loaded } from '../../lib/LoadState.tsx';
 import { StatusBadge } from '../../lib/status.tsx';
+import { TagChip, TagDot } from '../../lib/TagChip.tsx';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { byUrgency } from './order.ts';
+import { SavedViews } from './SavedViews.tsx';
 import { TaskRow } from './TaskRow.tsx';
-
-const columns: { title: string; statuses: TaskStatus[] }[] = [
-  { title: 'Open', statuses: ['open'] },
-  { title: 'Solution draft', statuses: ['draft', 'changes'] },
-  { title: 'In review', statuses: ['submitted'] },
-  { title: 'Ready for agents', statuses: ['approved'] },
-  { title: 'In progress', statuses: ['in_progress'] },
-  { title: 'Done', statuses: ['done'] },
-];
+import {
+  configFromParams,
+  defaultConfig,
+  dueOptions,
+  groupTasks,
+  isSameConfig,
+  matches,
+  paramsFromConfig,
+  statusOptions,
+  type Group,
+} from './view-config.ts';
 
 const peopleOptions = [
   ['everyone', 'Everyone'],
@@ -26,56 +38,65 @@ const peopleOptions = [
   ['reviewing', 'I review'],
 ] as const;
 
-/** Search, filters, and the tasks as a board or a list. Give a project to show only its tasks. */
-export function TaskBrowser({ projectId }: { projectId?: string }) {
+/** Search, filters, and the tasks as a board or a list. Give a project to show only its tasks, with its saved views. */
+export function TaskBrowser({ project }: { project?: Project }) {
   const projects = useQuery(queries.projects());
-  // Filters live in the address, so a filtered board can be shared and survives a reload.
+  const members = useQuery({ ...queries.members(project?.id ?? ''), enabled: project !== undefined });
   const [params, setParams] = useSearchParams();
-
-  const people = peopleOptions.find(([value]) => value === params.get('people'))?.[0] ?? 'everyone';
-  const search = params.get('search') ?? '';
+  const config = configFromParams(params);
+  const chosenProjectId = project?.id ?? (params.get('project') || undefined);
   const filter: TaskFilter = {
-    people,
-    projectId: projectId ?? (params.get('project') || undefined),
-    search: useDebounced(search.trim(), 200) || undefined,
+    people: config.people,
+    projectId: chosenProjectId,
+    search: useDebounced(config.search.trim(), 200) || undefined,
   };
   const tasks = useQuery(queries.tasks(filter));
-  const view = params.get('view') === 'list' ? 'list' : 'board';
 
-  function setParam(name: string, value: string) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (value) next.set(name, value);
-        else next.delete(name);
-        return next;
-      },
-      { replace: true },
-    );
+  function show(next: ViewConfig, { saved, projectId }: { saved: string | null; projectId: string | null }) {
+    const nextParams = paramsFromConfig(next);
+    if (projectId) nextParams.set('project', projectId);
+    if (saved) nextParams.set('saved', saved);
+    setParams(nextParams, { replace: true });
   }
+  const change = (changes: Partial<ViewConfig>) =>
+    show({ ...config, ...changes }, { saved: params.get('saved'), projectId: params.get('project') });
+
+  const all = tasks.data ?? [];
+  const tags = project?.tags ?? [...new Map(all.flatMap((task) => task.tags).map((tag) => [tag.name, tag])).values()];
+  const people = members.data ?? [...new Map(all.map(({ assignee }) => [assignee.id, assignee])).values()];
+  const hasFilter = !isSameConfig({ ...config, groupBy: 'status', layout: 'board' }, defaultConfig);
 
   return (
     <>
+      {project && (
+        <SavedViews
+          project={project}
+          config={config}
+          openId={params.get('saved')}
+          onOpen={(view) => show(view?.config ?? defaultConfig, { saved: view?.id ?? null, projectId: null })}
+        />
+      )}
       <div className="toolbar">
         <input
           className="pc-input"
           type="search"
           placeholder="Search tasks"
           aria-label="Search tasks"
-          value={search}
-          onChange={(event) => setParam('search', event.target.value)}
+          maxLength={200}
+          value={config.search}
+          onChange={(event) => change({ search: event.target.value })}
         />
-        {!projectId && (
+        {!project && (
           <select
             className="pc-select pc-select--md"
             aria-label="Project"
             value={params.get('project') ?? ''}
-            onChange={(event) => setParam('project', event.target.value)}
+            onChange={(event) => show(config, { saved: null, projectId: event.target.value })}
           >
             <option value="">All projects</option>
-            {projects.data?.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
+            {projects.data?.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
               </option>
             ))}
           </select>
@@ -83,8 +104,8 @@ export function TaskBrowser({ projectId }: { projectId?: string }) {
         <select
           className="pc-select pc-select--md"
           aria-label="People"
-          value={people}
-          onChange={(event) => setParam('people', event.target.value === 'everyone' ? '' : event.target.value)}
+          value={config.people}
+          onChange={(event) => change({ people: event.target.value as ViewConfig['people'] })}
         >
           {peopleOptions.map(([value, label]) => (
             <option key={value} value={value}>
@@ -92,64 +113,146 @@ export function TaskBrowser({ projectId }: { projectId?: string }) {
             </option>
           ))}
         </select>
-        <span className="pc-spacer" />
-        <Segmented
-          label="View"
-          value={view}
-          options={[
-            { value: 'board', label: 'Board' },
-            { value: 'list', label: 'List' },
-          ]}
-          onChange={(next) => setParam('view', next === 'list' ? 'list' : '')}
+        <Filter
+          label="Status"
+          options={statusOptions}
+          selected={config.statuses}
+          onChange={(statuses) => change({ statuses: statuses as ViewConfig['statuses'] })}
         />
+        <Filter
+          label="Tags"
+          options={tags.map(({ name, color }) => ({ value: name, label: name, mark: <TagDot color={color} /> }))}
+          selected={config.tags}
+          onChange={(names) => change({ tags: names })}
+        />
+        <Filter
+          label="Assignee"
+          options={people.map(({ id, name }) => ({ value: id, label: name }))}
+          selected={config.assigneeIds}
+          unknown="Someone who left"
+          onChange={(assigneeIds) => change({ assigneeIds })}
+        />
+        <Filter
+          label="Due"
+          options={dueOptions}
+          selected={config.due}
+          onChange={(due) => change({ due: due as ViewConfig['due'] })}
+        />
+        {hasFilter && (
+          <Button variant="ghost" onClick={() => change({ ...defaultConfig, groupBy: config.groupBy, layout: config.layout })}>
+            Clear filters
+          </Button>
+        )}
+        <div className="toolbar__layout">
+          <select
+            className="pc-select pc-select--md"
+            aria-label="Group by"
+            value={config.groupBy}
+            onChange={(event) => change({ groupBy: event.target.value as ViewConfig['groupBy'] })}
+          >
+            <option value="status">Group by status</option>
+            <option value="assignee">Group by assignee</option>
+            <option value="due">Group by due date</option>
+          </select>
+          <Segmented
+            label="Layout"
+            value={config.layout}
+            options={[
+              { value: 'board', label: 'Board' },
+              { value: 'list', label: 'List' },
+            ]}
+            onChange={(layout) => change({ layout })}
+          />
+        </div>
       </div>
       <Loaded query={tasks}>
-        {(list) =>
-          list.length === 0 ? (
-            <div className="pc-card">
-              {filter.search || people !== 'everyone' || (filter.projectId && !projectId) ? (
-                <EmptyState title="No tasks match">Change the filters, or create a task.</EmptyState>
-              ) : (
-                <EmptyState title="No tasks yet">New tasks appear here.</EmptyState>
-              )}
-            </div>
-          ) : view === 'list' ? (
-            <div className="pc-card">
-              <ul className="pc-list">
-                {list.toSorted(byUrgency).map((task) => (
-                  <TaskRow key={task.key} task={task} />
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <Board tasks={list} />
-          )
-        }
+        {(list) => {
+          const shown = list.filter((task) => matches(task, config)).toSorted(byUrgency);
+          if (!shown.length) {
+            return (
+              <div className="pc-card">
+                {hasFilter || (chosenProjectId && !project) ? (
+                  <EmptyState title="No tasks match">Change the filters, or create a task.</EmptyState>
+                ) : (
+                  <EmptyState title="No tasks yet">New tasks appear here.</EmptyState>
+                )}
+              </div>
+            );
+          }
+          const groups = groupTasks(shown, config);
+          return config.layout === 'list' ? <List groups={groups} /> : <Board groups={groups} />;
+        }}
       </Loaded>
     </>
   );
 }
 
-function Board({ tasks }: { tasks: TaskSummary[] }) {
+interface FilterProps {
+  label: string;
+  options: PickerOption[];
+  selected: string[];
+  /** Names a chosen value that is no longer an option, so it can still be turned off. */
+  unknown?: string;
+  onChange: (selected: string[]) => void;
+}
+
+function Filter({ label, options, selected, unknown, onChange }: FilterProps) {
+  const gone = selected
+    .filter((value) => !options.some((option) => option.value === value))
+    .map((value) => ({ value, label: unknown ?? value }));
+  const all = [...options, ...gone];
+  const names = all.filter(({ value }) => selected.includes(value)).map((option) => option.label);
+  const summary = names.length > 1 ? `${names.length} chosen` : names[0];
+  return (
+    <Picker
+      label={summary ? `${label}: ${names.join(', ')}` : label}
+      triggerClassName={summary ? 'pc-btn filter--on' : 'pc-btn'}
+      trigger={summary ? `${label}: ${summary}` : label}
+      options={all}
+      selected={selected}
+      onChange={onChange}
+    />
+  );
+}
+
+function List({ groups }: { groups: Group[] }) {
+  return (
+    <div className="pc-card">
+      {groups
+        .filter(({ tasks }) => tasks.length)
+        .map(({ key, title, tasks }) => (
+          <section key={key} aria-label={title}>
+            <h2 className="list-group">
+              {title} <span className="pc-count">{tasks.length}</span>
+            </h2>
+            <ul className="pc-list">
+              {tasks.map((task) => (
+                <TaskRow key={task.key} task={task} />
+              ))}
+            </ul>
+          </section>
+        ))}
+    </div>
+  );
+}
+
+function Board({ groups }: { groups: Group[] }) {
   return (
     <div className="board">
-      {columns.map(({ title, statuses }) => {
-        const inColumn = tasks.filter((task) => statuses.includes(task.status)).toSorted(byUrgency);
-        return (
-          <section key={title} className="board__col" aria-label={title}>
-            <div className="board__head">
-              {statuses.includes('approved') && <span className="dot" />}
-              {title}
-              <span className="pc-spacer" />
-              <span className="pc-count">{inColumn.length}</span>
-            </div>
-            {inColumn.map((task) => (
-              <TaskCard key={task.key} task={task} />
-            ))}
-            {!inColumn.length && <div className="small pc-muted board__none">None</div>}
-          </section>
-        );
-      })}
+      {groups.map(({ key, title, tasks, isReady }) => (
+        <section key={key} className="board__col" aria-label={title}>
+          <div className="board__head">
+            {isReady && <span className="dot" />}
+            {title}
+            <span className="pc-spacer" />
+            <span className="pc-count">{tasks.length}</span>
+          </div>
+          {tasks.map((task) => (
+            <TaskCard key={task.key} task={task} />
+          ))}
+          {!tasks.length && <div className="small pc-muted board__none">None</div>}
+        </section>
+      ))}
     </div>
   );
 }
@@ -159,8 +262,13 @@ const nextStepLabels = { write: 'Write', review: 'Review' };
 function TaskCard({ task }: { task: TaskSummary }) {
   return (
     <article className="pc-card tcard">
-      <div className="pc-row-flex small">
+      <div className="pc-row-flex small tcard__facts">
         <span className="pc-mono pc-muted nw">{task.key}</span>
+        {task.rhythm && (
+          <span className="pc-muted nw" title={rhythmDescriptions[task.rhythm]}>
+            Rhythm: {rhythmLabels[task.rhythm]}
+          </span>
+        )}
         <span className="pc-spacer" />
         <span className="pc-muted nw">{dueLabel(task.dueOn, task.status === 'done')}</span>
       </div>
@@ -170,10 +278,10 @@ function TaskCard({ task }: { task: TaskSummary }) {
         </Link>
       </h3>
       {task.description && <p className="small pc-muted clamp">{plainText(task.description)}</p>}
-      {task.labels.length > 0 && (
+      {task.tags.length > 0 && (
         <div className="chips">
-          {task.labels.map((label) => (
-            <Chip key={label}>{label}</Chip>
+          {task.tags.map((tag) => (
+            <TagChip key={tag.name} tag={tag} />
           ))}
         </div>
       )}

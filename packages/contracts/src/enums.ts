@@ -18,6 +18,9 @@ export const projectRoleDescriptions: Record<ProjectRole, string> = {
   guest: 'Reads and comments',
 };
 
+/** Whose tasks to show, seen from whoever asks. */
+export const peopleFilterSchema = z.enum(['everyone', 'assigned', 'created', 'reviewing']);
+
 export const taskStatusSchema = z.enum([
   'open',
   'draft',
@@ -28,6 +31,18 @@ export const taskStatusSchema = z.enum([
   'done',
 ]);
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
+
+/** What has to happen before work on a task may start. Chosen by whoever creates it, in projects with Cadence on. */
+export const rhythmSchema = z.enum(['free', 'plan', 'review']);
+export type Rhythm = z.infer<typeof rhythmSchema>;
+
+export const rhythmLabels: Record<Rhythm, string> = { free: 'Free', plan: 'Plan', review: 'Review' };
+
+export const rhythmDescriptions: Record<Rhythm, string> = {
+  free: 'Work can start at any time',
+  plan: 'A solution must be submitted before work starts',
+  review: 'A solution must be submitted and approved before work starts',
+};
 
 export const statusLabels: Record<TaskStatus, string> = {
   open: 'Awaiting solution',

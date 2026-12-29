@@ -345,7 +345,9 @@ describe('issue trackers', () => {
     expect(await count(outbox)).toBe(0);
     const [task] = await neha.api.tasks({ projectId: project.id, search: 'Issue 101' });
     expect(task).toMatchObject({ sourceUrl: 'https://github.com/shop/api/issues/101', assignee: { name: 'Aarav' } });
-    expect(task!.labels).toEqual(['bug', 'x'.repeat(40)]);
+    expect(task!.tags.map(({ name }) => name)).toEqual(['bug', 'x'.repeat(40)]);
+    const [{ tags } = { tags: null }] = (await neha.api.projects()).filter(({ id }) => id === project.id);
+    expect(tags?.map(({ name }) => name)).toEqual(['bug', 'x'.repeat(40)]);
 
     const same = { assigneeId: neha.id, reviewerId: neha.id };
     expect((await failure(neha.api.importIssues(project.id, id, same))).status).toBe(400);

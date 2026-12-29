@@ -92,7 +92,7 @@ function TaskView({ task }: { task: TaskDetail }) {
           <ViewMenu view={view} toggle={toggle} />
         </div>
       </header>
-      {view.isPinned && <ReviewBox task={task} isPinned />}
+      {view.isPinned && <ReviewBox task={task} saveFirst={saveFirst} isPinned />}
       {view.isSplit && (
         <div className="split-tabs">
           <Segmented
@@ -117,7 +117,7 @@ function TaskView({ task }: { task: TaskDetail }) {
           <Timeline task={task} hasLog={view.hasLog} />
           {!view.isPinned && (
             <div className="tl-item tl-review">
-              <ReviewBox task={task} />
+              <ReviewBox task={task} saveFirst={saveFirst} />
             </div>
           )}
           <CommentBox task={task} />

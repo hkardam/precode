@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { projectRoleSchema } from './enums.ts';
+import { peopleFilterSchema, projectRoleSchema, rhythmSchema } from './enums.ts';
 import { timeZoneSchema } from './integrations.ts';
 import { dateSchema, noteKindSchema } from './models.ts';
 import { sectionsSchema } from './sections.ts';
+import { tagNameSchema } from './tags.ts';
 
 const message = z.string().trim().min(1).max(10_000);
-const label = z.string().trim().min(1).max(40);
-const labels = z.array(label).max(20).transform((all) => [...new Set(all)]);
+const tags = z.array(tagNameSchema).max(20).transform((all) => [...new Set(all)]);
 const version = z.number().int().nonnegative();
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
@@ -51,6 +51,8 @@ export const updateProjectSchema = z
     client: z.string().trim().max(120),
     description: z.string().trim().max(2000),
     repos: z.array(z.string().trim().min(1).max(120)).max(50),
+    isCadenceOn: z.boolean(),
+    checksPlanChanges: z.boolean(),
   })
   .partial();
 export type UpdateProjectInput = z.input<typeof updateProjectSchema>;
@@ -74,7 +76,7 @@ export type UpdateMemberInput = z.input<typeof updateMemberSchema>;
 
 export const taskFilterSchema = z.object({
   projectId: z.uuid().optional(),
-  people: z.enum(['everyone', 'assigned', 'created', 'reviewing']).default('everyone'),
+  people: peopleFilterSchema.default('everyone'),
   search: z.string().trim().max(200).optional(),
 });
 export type TaskFilter = z.input<typeof taskFilterSchema>;
@@ -86,7 +88,9 @@ export const createTaskSchema = z.object({
   assigneeId: z.uuid(),
   reviewerId: z.uuid(),
   dueOn: dateSchema.nullable().default(null),
-  labels: labels.default([]),
+  tags: tags.default([]),
+  /** Only for projects with Cadence on, where it starts as "review". */
+  rhythm: rhythmSchema.optional(),
   repos: z.array(z.string()).max(50).default([]),
 });
 export type CreateTaskInput = z.input<typeof createTaskSchema>;
@@ -98,7 +102,8 @@ export const updateTaskSchema = z
     assigneeId: z.uuid(),
     reviewerId: z.uuid(),
     dueOn: dateSchema.nullable(),
-    labels,
+    tags,
+    rhythm: rhythmSchema,
   })
   .partial();
 export type UpdateTaskInput = z.input<typeof updateTaskSchema>;

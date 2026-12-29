@@ -24,7 +24,7 @@ Anyone who can open the app can sign up, with one account per email address. An 
 | Developer | Create tasks, and write and submit solutions |
 | Guest | Read and comment |
 
-- Nobody can approve their own solution, whatever their role. So a task needs two people: one who writes, and a maintainer or reviewer who approves.
+- Nobody can approve their own solution, whatever their role. So a task needs two people: one who writes, and a maintainer or reviewer who approves. A task's [rhythm](#tags-and-rhythm) can let work start without the approval.
 - To add someone, open the project and choose **Add person**. If you already share a project, they join at once. Otherwise you get a link to send them, which works once, for that address only, for 14 days.
 - A project always keeps at least one maintainer.
 
@@ -64,12 +64,12 @@ cadence tasks             # your tasks and reviews
 cadence check             # run inside any git repo
 ```
 
-`check` finds the task key in the branch name, such as `cad-147-delivery-otp-check`, and asks the server whether that task's solution is approved:
+`check` finds the task key in the branch name, such as `cad-147-delivery-otp-check`, and asks the server whether work on that task was allowed to start. That normally means an approved solution, and the task's [rhythm](#tags-and-rhythm) can ask for less:
 
 | Result | When | Exit code |
 |---|---|---|
-| Passed | The solution is approved | 0 |
-| Failed | The solution is not approved, or the task does not exist | 1 |
+| Passed | The solution is approved, or the rhythm doesn't ask for that | 0 |
+| Failed | The solution is not approved or not submitted, although the rhythm asks for it, or the task does not exist | 1 |
 | Warning | No task is linked, or the task is for another repo | 2 |
 | Could not run | Not signed in, server unreachable, and so on | 3 |
 
@@ -163,7 +163,33 @@ It is off until `apps/server/.env` says which model to use. For Gemini, the defa
 - Everyone with an account can use it, on the server's key. There is no limit per person yet, so set a spending limit with the provider, and add one before opening Cadence to the internet.
 - Answers are streamed, so a reverse proxy must not buffer `/api/assistant/messages`.
 
-Maintainers can write a project's prompts under **Settings → Cadence**: its personality, how it summarises and replies to issues, and its protocol. They are only stored for now, and nothing reads them yet.
+Maintainers can write a project's prompts under the project's **Cadence** tab: its personality, how it summarises and replies to issues, and its protocol. They are only stored for now, and nothing reads them yet.
+
+The same tab has two switches: **Enable Cadence**, the main switch, and **Run a diff check after each plan change**. Everyone in the project sees them, and maintainers change them. The main switch turns on the [rhythm](#tags-and-rhythm) of tasks. The diff check is only stored for now.
+
+## Tags and rhythm
+
+Maintainers add, rename, colour and remove a project's tags under **Settings → Tags**. Tasks can only have tags from that list. Renaming or removing a tag also changes the tasks and saved views that have it. Importing issues adds the tracker's labels to the list.
+
+While Cadence is on in a project, each task has a **rhythm**, which decides when work may start:
+
+| Rhythm | Work may start |
+|---|---|
+| Free | At any time |
+| Plan | Once a solution is submitted, and unless the reviewer requested changes |
+| Review | Once the solution is approved. This is the default |
+
+- The creator of a task chooses it, and only they and maintainers can change it, until work starts.
+- While Cadence is off, tasks show no rhythm and always need an approved solution. Their rhythm is kept for when it is turned on again.
+- The rules are in `apps/server/src/modules/tasks/policy.ts`, and `cadence check` follows them too.
+
+## Views
+
+Issues can be filtered by status, tag, assignee and due date, and grouped by status, assignee or due date. A task has to match every filter, by any of the values chosen in it. In a project's **Issues** tab, **Save as view** keeps the filters, search, grouping and layout under a name, for yourself or for everyone in the project.
+
+- Shared views can be changed by their owner and by maintainers. Guests can only save views for themselves.
+- *Assigned to me* and the like are relative to whoever looks, so a shared view shows everyone their own tasks.
+- The filters are also in the address, so any screen can be sent as a link.
 
 ## The task page
 
@@ -209,6 +235,6 @@ Local development needs no configuration. To change a port or the database, copy
 1. Email: verifying addresses, resetting passwords and sending invitations
 2. Comparing the code in a merge request with the approved solution, as part of `cadence check`
 3. Letting the assistant see projects, follow their Cadence prompts, and answer when `@Cadence` is mentioned
-4. The rest of a project's **Cadence** tab: turning the solution and approval steps on or off, and tags
+4. The rest of a project's **Cadence** tab: running the diff check after each plan change
 5. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
 6. `apps/desktop`, in Electron

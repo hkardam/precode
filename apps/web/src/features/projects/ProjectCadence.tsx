@@ -1,14 +1,11 @@
-import { Badge, Icon } from '@cadence/ui';
+import { Icon } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { queries } from '../../lib/api.ts';
 import { plural } from '../../lib/format.ts';
+import { CadenceOptionsCard } from './CadenceOptionsCard.tsx';
+import { PromptsCard } from './PromptsCard.tsx';
 import { useProject } from './useProject.ts';
-
-const planned = [
-  ['Cadence system', 'Turn the solution and approval steps on or off for this project.'],
-  ['Tags', 'Choose the tags people can put on issues and documents.'],
-] as const;
 
 export function ProjectCadence() {
   const project = useProject();
@@ -17,10 +14,11 @@ export function ProjectCadence() {
   return (
     <>
       <title>{`Cadence · ${project.name} · Cadence`}</title>
+      <CadenceOptionsCard project={project} />
       <section className="pc-card" aria-labelledby="cadence-title">
         <div className="pc-card__head">
           <h2 className="pc-card__title" id="cadence-title">
-            Cadence
+            Knowledge
           </h2>
         </div>
         <ul className="pc-list">
@@ -44,17 +42,9 @@ export function ProjectCadence() {
               {rules.data && <span className="small pc-muted">{plural(rules.data.files.length, 'file')}</span>}
             </Link>
           </li>
-          {planned.map(([title, description]) => (
-            <li key={title} className="pc-list__row person">
-              <div className="pc-list__main">
-                <div className="body-strong">{title}</div>
-                <div className="small pc-muted">{description}</div>
-              </div>
-              <Badge>Planned</Badge>
-            </li>
-          ))}
         </ul>
       </section>
+      {project.can.manage && <PromptsCard project={project} />}
     </>
   );
 }

@@ -14,10 +14,11 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '../../db/client.ts';
 import { activity, comments, noteReplies, notes, projectMembers, projects, tasks, users } from '../../db/schema.ts';
 import { notFound } from '../../lib/errors.ts';
+import { withColors } from '../projects/tags.ts';
 import { queueActivity } from '../notices/outbox.ts';
 import { canWorkRole, permissionsFor, type Actor, type ProjectActor } from './policy.ts';
 
-export type TaskRow = typeof tasks.$inferSelect;
+export type TaskRow = typeof tasks.$inferSelect & { isCadenceOn: boolean };
 
 export const keyOf = taskKey;
 
@@ -38,13 +39,14 @@ export async function lockTask(
   number: number,
 ): Promise<{ task: TaskRow; member: ProjectActor }> {
   const [found] = await tx
-    .select({ task: tasks, role: projectMembers.role })
+    .select({ task: tasks, role: projectMembers.role, isCadenceOn: projects.isCadenceOn })
     .from(tasks)
     .innerJoin(projectMembers, isMemberOfTask(actor))
+    .innerJoin(projects, eq(projects.id, tasks.projectId))
     .where(eq(tasks.number, number))
     .for('update', { of: tasks });
   if (!found) throw notFound('Task');
-  return { task: found.task, member: { ...actor, role: found.role } };
+  return { task: { ...found.task, isCadenceOn: found.isCadenceOn }, member: { ...actor, role: found.role } };
 }
 
 export async function record(
@@ -66,12 +68,14 @@ const assignee = alias(users, 'assignee');
 const reviewer = alias(users, 'reviewer');
 const approver = alias(users, 'approver');
 
-function selectTasks(db: Db, actor: Actor) {
-  return db
+async function selectTasks(db: Db, actor: Actor, where?: SQL) {
+  const rows = await db
     .select({
       task: tasks,
       role: projectMembers.role,
       project: { id: projects.id, name: projects.name },
+      isCadenceOn: projects.isCadenceOn,
+      projectTags: projects.tags,
       creator: { id: creator.id, name: creator.name },
       assignee: { id: assignee.id, name: assignee.name },
       reviewer: { id: reviewer.id, name: reviewer.name },
@@ -83,7 +87,10 @@ function selectTasks(db: Db, actor: Actor) {
     .innerJoin(creator, eq(creator.id, tasks.creatorId))
     .innerJoin(assignee, eq(assignee.id, tasks.assigneeId))
     .innerJoin(reviewer, eq(reviewer.id, tasks.reviewerId))
-    .leftJoin(approver, eq(approver.id, tasks.approvedById));
+    .leftJoin(approver, eq(approver.id, tasks.approvedById))
+    .where(where)
+    .orderBy(sql`${tasks.dueOn} asc nulls last`, asc(tasks.number));
+  return rows.map(({ isCadenceOn, ...row }) => ({ ...row, task: { ...row.task, isCadenceOn } }));
 }
 type JoinedTask = Awaited<ReturnType<typeof selectTasks>>[number];
 
@@ -104,7 +111,8 @@ function toSummary(row: JoinedTask, actor: Actor): TaskSummary {
     assignee: row.assignee,
     reviewer: row.reviewer,
     dueOn: task.dueOn,
-    labels: task.labels,
+    tags: withColors(task.tags, row.projectTags),
+    rhythm: task.isCadenceOn ? task.rhythm : null,
     repos: task.repos,
     branch: task.branch,
     sourceUrl: task.sourceUrl,
@@ -117,14 +125,11 @@ function toSummary(row: JoinedTask, actor: Actor): TaskSummary {
 }
 
 export async function findTasks(db: Db, actor: Actor, where?: SQL): Promise<TaskSummary[]> {
-  const rows = await selectTasks(db, actor)
-    .where(where)
-    .orderBy(sql`${tasks.dueOn} asc nulls last`, asc(tasks.number));
-  return rows.map((row) => toSummary(row, actor));
+  return (await selectTasks(db, actor, where)).map((row) => toSummary(row, actor));
 }
 
 export async function getTask(db: Db, actor: Actor, number: number): Promise<TaskDetail> {
-  const [row] = await selectTasks(db, actor).where(eq(tasks.number, number));
+  const [row] = await selectTasks(db, actor, eq(tasks.number, number));
   if (!row) throw notFound('Task');
   const member = { ...actor, role: row.role };
 

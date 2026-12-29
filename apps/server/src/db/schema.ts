@@ -7,12 +7,15 @@ import {
   commentKindSchema,
   noteKindSchema,
   projectRoleSchema,
+  rhythmSchema,
   ruleKindSchema,
   taskStatusSchema,
   tokenScopeSchema,
   trackerProviderSchema,
   type RuleKind,
   type Section,
+  type Tag,
+  type ViewConfig,
 } from '@cadence/contracts';
 import { sql } from 'drizzle-orm';
 import {
@@ -36,6 +39,7 @@ const values = <T extends string>(options: readonly T[]) => options as [T, ...T[
 
 export const projectRoleEnum = pgEnum('project_role', values(projectRoleSchema.options));
 export const taskStatusEnum = pgEnum('task_status', values(taskStatusSchema.options));
+export const rhythmEnum = pgEnum('rhythm', values(rhythmSchema.options));
 export const noteKindEnum = pgEnum('note_kind', values(noteKindSchema.options));
 export const commentKindEnum = pgEnum('comment_kind', values(commentKindSchema.options));
 export const tokenScopeEnum = pgEnum('token_scope', values(tokenScopeSchema.options));
@@ -106,6 +110,12 @@ export const projects = pgTable('projects', {
   botMode: botModeEnum().notNull().default('auto_remind'),
   remindHour: integer().notNull().default(9),
   timeZone: text().notNull().default('UTC'),
+  /** What its tasks can be tagged with. */
+  tags: jsonb().$type<Tag[]>().notNull().default([]),
+  /** Whether the project works with Cadence at all. Tasks only have a rhythm while it is on. */
+  isCadenceOn: boolean().notNull().default(true),
+  /** Whether each change of a plan is followed by a diff check. Only stored for now. */
+  checksPlanChanges: boolean().notNull().default(false),
   /** The project's own calendar day, so a reminder goes out once a day. */
   lastRemindedOn: date(),
   createdAt: createdAt(),
@@ -448,6 +458,25 @@ export const boardFiles = pgTable(
   (t) => [primaryKey({ columns: [t.boardId, t.fileId] })],
 );
 
+/** Saved filters for a project's issues. */
+export const views = pgTable(
+  'views',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    ownerId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    isShared: boolean().notNull(),
+    config: jsonb().$type<ViewConfig>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.projectId)],
+);
+
 export const tasks = pgTable(
   'tasks',
   {
@@ -469,7 +498,10 @@ export const tasks = pgTable(
       .notNull()
       .references(() => users.id),
     dueOn: date(),
-    labels: text().array().notNull().default([]),
+    /** The names of project tags. The column is older than those, and kept its name. */
+    tags: text('labels').array().notNull().default([]),
+    /** Without effect while Cadence is off in the project. */
+    rhythm: rhythmEnum().notNull().default('review'),
     repos: text().array().notNull().default([]),
     branch: text(),
     /** The issue this was imported from. */

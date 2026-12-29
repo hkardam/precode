@@ -92,6 +92,27 @@
       "when": 1798538394331,
       "tag": "0012_rule_repos",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798539147712,
+      "tag": "0013_cadence_switches",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798545685377,
+      "tag": "0014_tags_and_rhythm",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798548138647,
+      "tag": "0015_tag_colors_and_views",
+      "breakpoints": true
     }
   ]
 }

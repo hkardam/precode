@@ -1,6 +1,9 @@
 import {
+  nextTagColor,
+  rhythmLabels,
   taskKeyPrefix,
   type createTaskSchema,
+  type Tag,
   type importIssuesSchema,
   type messageSchema,
   type TaskDetail,
@@ -15,6 +18,7 @@ import { activity, comments, projects, tasks } from '../../db/schema.ts';
 import { conflict, forbidden, invalid, notFound } from '../../lib/errors.ts';
 import { queueWriting } from '../notices/outbox.ts';
 import { findMember, projectOf } from '../projects/access.ts';
+import { isSameTag, sortTags } from '../projects/tags.ts';
 import { assertCan } from './guards.ts';
 import { canReviewRole, canWorkRole, type Actor, type ProjectActor } from './policy.ts';
 import {
@@ -77,6 +81,16 @@ async function checkReviewer(tx: Db, projectId: string, id: string) {
   return member;
 }
 
+/** Tags are chosen from the project's. A task may keep one it already has. */
+function checkTags(project: { name: string; tags: Tag[] }, tags: string[], before: string[] = []) {
+  const unknown = tags.filter((tag) => !project.tags.some(({ name }) => name === tag) && !before.includes(tag));
+  if (unknown.length) throw invalid(`${project.name} has no tag “${unknown.join('”, “')}”. A maintainer can add it.`);
+}
+
+function checkRhythm(project: { isCadenceOn: boolean }, rhythm: string | undefined) {
+  if (rhythm && !project.isCadenceOn) throw invalid('Tasks only have a rhythm while Cadence is on in their project.');
+}
+
 export function createTask(db: Db, actor: Actor, input: z.output<typeof createTaskSchema>): Promise<TaskDetail> {
   return db.transaction(async (tx) => {
     const { project, member } = await projectOf(tx, actor, input.projectId);
@@ -86,6 +100,8 @@ export function createTask(db: Db, actor: Actor, input: z.output<typeof createTa
     await checkReviewer(tx, project.id, input.reviewerId);
     const unknown = input.repos.filter((repo) => !project.repos.includes(repo));
     if (unknown.length) throw invalid(`${unknown.join(', ')} is not a repo of ${project.name}.`);
+    checkTags(project, input.tags);
+    checkRhythm(project, input.rhythm);
 
     const [task] = await tx
       .insert(tasks)
@@ -118,20 +134,32 @@ export function importTasks(
   return db.transaction(async (tx) => {
     // One import at a time.
     await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).for('update');
-    const { member } = await projectOf(tx, actor, projectId);
+    const { project, member } = await projectOf(tx, actor, projectId);
     if (!canWorkRole(member.role)) throw forbidden('Guests can comment on tasks but not create them.');
     checkPair(people);
     const assignee = await checkAssignee(tx, projectId, people.assigneeId);
     await checkReviewer(tx, projectId, people.reviewerId);
     if (!issues.length) return 0;
 
+    const tags = [...project.tags];
+    /** Uses the project's spelling of a tag, and adds the tag if the project has none like it. */
+    const toTag = (label: string) => {
+      const known = tags.find((tag) => isSameTag(tag.name, label));
+      if (!known) tags.push({ name: label, color: nextTagColor(tags.length) });
+      return known?.name ?? label;
+    };
+    const imported = await tx.select({ url: tasks.sourceUrl }).from(tasks).where(eq(tasks.projectId, projectId));
+    const knownUrls = new Set(imported.map(({ url }) => url));
+    const fresh = issues.filter(({ url }) => !knownUrls.has(url));
+    if (!fresh.length) return 0;
+
     const created = await tx
       .insert(tasks)
       .values(
-        issues.map(({ url, title, description, labels, dueOn }) => ({
+        fresh.map(({ url, title, description, labels, dueOn }) => ({
           title: title.trim().slice(0, 200) || 'Untitled',
           description: description.trim().slice(0, 20_000),
-          labels: [...new Set(labels.map((label) => label.trim().slice(0, 40)).filter(Boolean))].slice(0, 20),
+          tags: [...new Set(labels.map((label) => label.trim().slice(0, 40).trim()).filter(Boolean).map(toTag))].slice(0, 20),
           dueOn,
           projectId,
           creatorId: actor.id,
@@ -142,6 +170,7 @@ export function importTasks(
       .onConflictDoNothing({ target: [tasks.projectId, tasks.sourceUrl] })
       .returning({ number: tasks.number });
     if (created.length) {
+      await tx.update(projects).set({ tags: sortTags(tags) }).where(eq(projects.id, projectId));
       await tx.insert(activity).values(
         created.flatMap(({ number: taskNumber }) => [
           { taskNumber, actorId: actor.id, kind: 'created' as const },
@@ -163,6 +192,13 @@ export function updateTask(
     const { task, member } = await lockTask(tx, actor, numberFrom(key));
     assertCan(task, member, 'updateDetails', 'edit this task');
 
+    if (input.tags) {
+      const { project } = await projectOf(tx, actor, task.projectId);
+      checkTags(project, input.tags, task.tags);
+    }
+    checkRhythm(task, input.rhythm);
+    if (input.rhythm && input.rhythm !== task.rhythm) assertCan(task, member, 'setRhythm', 'change the rhythm');
+
     const next = { ...task, ...input };
     // Only the person being changed is checked. The other one may have left the project, and is replaced next.
     checkPair(next);
@@ -175,13 +211,13 @@ export function updateTask(
       await record(tx, task.number, actor, 'reviewer_changed', reviewer.name);
     }
 
-    const details = { title: 'title', description: 'description', dueOn: 'due date', labels: 'labels' } as const;
+    const details = { title: 'title', description: 'description', dueOn: 'due date', tags: 'tags' } as const;
     const changed = (Object.keys(details) as (keyof typeof details)[]).filter(
       (field) => JSON.stringify(next[field]) !== JSON.stringify(task[field]),
     );
-    if (changed.length) {
-      await record(tx, task.number, actor, 'details_changed', changed.map((f) => details[f]).join(', '));
-    }
+    const changes: string[] = changed.map((field) => details[field]);
+    if (next.rhythm !== task.rhythm) changes.push(`rhythm to ${rhythmLabels[next.rhythm]}`);
+    if (changes.length) await record(tx, task.number, actor, 'details_changed', changes.join(', '));
     if (Object.keys(input).length) await tx.update(tasks).set(input).where(eq(tasks.number, task.number));
     return getTask(tx, actor, task.number);
   });

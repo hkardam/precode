@@ -1,4 +1,4 @@
-import type { LinkAccess, ProjectRole, TaskPermissions, TaskStatus } from '@cadence/contracts';
+import type { LinkAccess, ProjectRole, Rhythm, TaskPermissions, TaskStatus } from '@cadence/contracts';
 
 export interface Actor {
   id: string;
@@ -17,7 +17,25 @@ export interface TaskFacts {
   assigneeId: string;
   reviewerId: string;
   submittedById: string | null;
+  rhythm: Rhythm;
+  /** Whether Cadence is on in the task's project. */
+  isCadenceOn: boolean;
 }
+
+const startableStatuses: Record<Rhythm, TaskStatus[]> = {
+  free: ['open', 'draft', 'submitted', 'changes', 'approved'],
+  plan: ['submitted', 'approved'],
+  review: ['approved'],
+};
+
+/** Whether the task's rhythm lets work start now. Without Cadence, every solution needs approval. */
+export const mayStart = (task: Pick<TaskFacts, 'status' | 'rhythm' | 'isCadenceOn'>) =>
+  startableStatuses[task.isCadenceOn ? task.rhythm : 'review'].includes(task.status);
+
+const hasStarted = (status: TaskStatus) => status === 'in_progress' || status === 'done';
+
+/** Work that was allowed to start may also be merged. */
+export const mayMerge = (task: Parameters<typeof mayStart>[0]) => hasStarted(task.status) || mayStart(task);
 
 export const canManageRole = (role: ProjectRole) => role === 'maintainer';
 export const canReviewRole = (role: ProjectRole) => role === 'maintainer' || role === 'reviewer';
@@ -27,6 +45,11 @@ export const canWorkRole = (role: ProjectRole) => role !== 'guest';
 export const documentPermissions = (document: { createdById: string }, actor: ProjectActor) => ({
   edit: canWorkRole(actor.role),
   delete: canManageRole(actor.role) || (canWorkRole(actor.role) && actor.id === document.createdById),
+});
+
+/** Maintainers can tidy up shared views. Nobody else sees a private one. */
+export const viewPermissions = (view: { ownerId: string }, actor: ProjectActor) => ({
+  edit: actor.id === view.ownerId || canManageRole(actor.role),
 });
 
 /** Without a role, someone came by the board's link, and that decides. In the project, only the role counts. */
@@ -58,13 +81,19 @@ export function permissionsFor(task: TaskFacts, actor: ProjectActor): TaskPermis
 
   return {
     updateDetails: isWorker,
+    // Otherwise an assignee could lift the rule they are held to.
+    setRhythm:
+      task.isCadenceOn &&
+      !hasStarted(task.status) &&
+      isWorker &&
+      (canManageRole(actor.role) || actor.id === task.creatorId),
     comment: true,
     editSolution: isAssignee && ['open', 'draft', 'changes'].includes(task.status),
     withdraw: isAssignee && task.status === 'submitted',
     addNotes: isReviewer && ['submitted', 'changes'].includes(task.status),
     review: isReviewer && task.status === 'submitted',
     revoke: isReviewer && task.status === 'approved',
-    start: isAssignee && task.status === 'approved',
+    start: isAssignee && mayStart(task),
     finish: (isAssignee || isReviewer) && task.status === 'in_progress',
   };
 }

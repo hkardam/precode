@@ -28,7 +28,13 @@ function SolutionReader({ task, showNotes }: { task: TaskDetail; showNotes: bool
   return (
     <PadFrame task={task}>
       {!task.sections.length && (
-        <EmptyState title={`Waiting for ${task.assignee.name} to write a solution`}>
+        <EmptyState
+          title={
+            task.status === 'in_progress' || task.status === 'done'
+              ? 'Started without a solution'
+              : `Waiting for ${task.assignee.name} to write a solution`
+          }
+        >
           Solutions are made of sections: text, checklists, callouts, code and diagrams.
         </EmptyState>
       )}
