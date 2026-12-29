@@ -76,6 +76,16 @@ import type {
   UpdateProjectInput,
   UpdateTaskInput,
 } from './requests.ts';
+import {
+  applyRuleTemplateResultSchema,
+  ruleDetailSchema,
+  ruleSetSchema,
+  ruleTemplateSchema,
+  type ApplyRuleTemplateInput,
+  type CreateRuleInput,
+  type CreateRuleTemplateInput,
+  type SaveRuleInput,
+} from './rules.ts';
 
 export const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
@@ -163,6 +173,7 @@ export function createClient({
   const project = (id: string) => `/projects/${encodeURIComponent(id)}`;
   const document = (projectId: string, id: string) => `${project(projectId)}/documents/${encodeURIComponent(id)}`;
   const folder = (projectId: string, id: string) => `${project(projectId)}/folders/${encodeURIComponent(id)}`;
+  const rule = (projectId: string, id: string) => `${project(projectId)}/rules/${encodeURIComponent(id)}`;
   const conversation = (id: string) => `/assistant/conversations/${encodeURIComponent(id)}`;
   const board = (id: string) => `/boards/${encodeURIComponent(id)}`;
   const boardLink = (secret: string) => `/board-links/${encodeURIComponent(secret)}`;
@@ -269,6 +280,21 @@ export function createClient({
     renameFolder: (projectId: string, id: string, input: RenameFolderInput) =>
       request('PATCH', folder(projectId, id), folderSchema, input),
     deleteFolder: (projectId: string, id: string) => request<void>('DELETE', folder(projectId, id), null),
+
+    rules: (projectId: string) => request('GET', `${project(projectId)}/rules`, ruleSetSchema),
+    rule: (projectId: string, id: string) => request('GET', rule(projectId, id), ruleDetailSchema),
+    createRule: (projectId: string, input: CreateRuleInput) =>
+      request('POST', `${project(projectId)}/rules`, ruleDetailSchema, input),
+    saveRule: (projectId: string, id: string, input: SaveRuleInput) =>
+      request('PUT', `${rule(projectId, id)}/content`, ruleDetailSchema, input),
+    deleteRule: (projectId: string, id: string) => request<void>('DELETE', rule(projectId, id), null),
+    applyRuleTemplate: (projectId: string, input: ApplyRuleTemplateInput) =>
+      request('POST', `${project(projectId)}/rules/from-template`, applyRuleTemplateResultSchema, input),
+    ruleTemplates: () => request('GET', '/rule-templates', z.array(ruleTemplateSchema)),
+    createRuleTemplate: (input: CreateRuleTemplateInput) =>
+      request('POST', '/rule-templates', ruleTemplateSchema, input),
+    deleteRuleTemplate: (id: string) =>
+      request<void>('DELETE', `/rule-templates/${encodeURIComponent(id)}`, null),
 
     members: (projectId: string) => request('GET', `${project(projectId)}/members`, z.array(memberSchema)),
     addPerson: (projectId: string, input: AddPersonInput) =>

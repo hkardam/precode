@@ -7,6 +7,8 @@ export * from './integrations.ts';
 export * from './mentions.ts';
 export * from './plain-text.ts';
 export * from './models.ts';
+export * from './repos.ts';
 export * from './requests.ts';
+export * from './rules.ts';
 export * from './sections.ts';
 export * from './task-key.ts';

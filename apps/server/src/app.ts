@@ -19,6 +19,7 @@ import { documentRoutes } from './modules/documents/routes.ts';
 import { googleRoutes, integrationRoutes, type IntegrationOptions } from './modules/integrations/routes.ts';
 import { inviteRoutes, memberRoutes } from './modules/members/routes.ts';
 import { projectRoutes } from './modules/projects/routes.ts';
+import { ruleRoutes, ruleTemplateRoutes } from './modules/rules/routes.ts';
 import { noteRoutes, solutionRoutes } from './modules/solutions/routes.ts';
 import { commentRoutes, taskRoutes } from './modules/tasks/routes.ts';
 
@@ -67,7 +68,9 @@ export function createApp({ db, webOrigin, live, integrations, llm, logError = c
   app.route('/projects/:projectId', integrationRoutes(db, integrations));
   app.route('/projects/:projectId', documentRoutes(db));
   app.route('/projects/:projectId', projectBoardRoutes(db));
+  app.route('/projects/:projectId', ruleRoutes(db));
   app.route('/projects/:projectId', promptRoutes(db));
+  app.route('/rule-templates', ruleTemplateRoutes(db));
   app.route('/assistant', assistantRoutes(db, { llm, logError }));
   app.route('/boards', boardRoutes(db, { webOrigin, live, sealer: integrations.sealer, hasSlackApp: integrations.hasSlackApp }));
   app.route('/google', googleRoutes(db, integrations, { webOrigin, logError }));

@@ -1,4 +1,5 @@
 import {
+  sameRepo,
   statusLabels,
   taskNumberOf,
   type checkSchema,
@@ -54,10 +55,4 @@ export async function checkChange(
 function result(task: CheckResult['task'], findings: Finding[]): CheckResult {
   const has = (level: Finding['level']) => findings.some((finding) => finding.level === level);
   return { outcome: has('error') ? 'failed' : has('warning') ? 'warning' : 'passed', task, findings };
-}
-
-/** Projects may list a repo as "delivery-api" or with its group, "shop/delivery-api". */
-function sameRepo(a: string, b: string): boolean {
-  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
-  return x === y || x.endsWith(`/${y}`) || y.endsWith(`/${x}`);
 }

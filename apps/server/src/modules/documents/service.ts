@@ -16,7 +16,7 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
 import { documents, documentVersions, folders, users } from '../../db/schema.ts';
-import { conflict, forbidden, notFound } from '../../lib/errors.ts';
+import { conflict, forbidden, notFound, orNameTaken } from '../../lib/errors.ts';
 import { projectOf } from '../projects/access.ts';
 import { canWorkRole, documentPermissions, type Actor, type ProjectActor } from '../tasks/policy.ts';
 
@@ -64,17 +64,6 @@ async function lockDocument(tx: Db, projectId: string, id: string) {
   const [row] = await tx.select().from(documents).where(isDocument(projectId, id)).for('update');
   if (!row) throw notFound('Document');
   return row;
-}
-
-/** The database keeps names unique in a folder, also when two requests arrive together. */
-async function orNameTaken<T>(name: string, write: Promise<T>): Promise<T> {
-  try {
-    return await write;
-  } catch (error) {
-    const { code } = ((error as Error).cause ?? error) as { code?: string };
-    if (code === '23505') throw conflict('name_taken', `There is already something called “${name}” here.`);
-    throw error;
-  }
 }
 
 export async function listDocuments(db: Db, actor: Actor, projectId: string): Promise<DocumentTree> {

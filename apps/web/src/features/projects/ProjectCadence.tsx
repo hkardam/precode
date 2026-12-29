@@ -13,6 +13,7 @@ const planned = [
 export function ProjectCadence() {
   const project = useProject();
   const tree = useQuery(queries.documents(project.id));
+  const rules = useQuery(queries.rules(project.id));
   return (
     <>
       <title>{`Cadence · ${project.name} · Cadence`}</title>
@@ -31,6 +32,16 @@ export function ProjectCadence() {
                 <div className="small pc-muted">Keep the project’s specs, decisions and notes next to its issues.</div>
               </div>
               {tree.data && <span className="small pc-muted">{plural(tree.data.documents.length, 'document')}</span>}
+            </Link>
+          </li>
+          <li>
+            <Link className="pc-list__row doc-row__link" to="rules">
+              <Icon name="code" />
+              <div className="pc-list__main">
+                <div className="body-strong">Coding rules</div>
+                <div className="small pc-muted">Set the rules and skills for writing code, or start from a template.</div>
+              </div>
+              {rules.data && <span className="small pc-muted">{plural(rules.data.files.length, 'file')}</span>}
             </Link>
           </li>
           {planned.map(([title, description]) => (

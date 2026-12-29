@@ -78,6 +78,20 @@
       "when": 1798460974578,
       "tag": "0010_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798537196020,
+      "tag": "0011_coding_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798538394331,
+      "tag": "0012_rule_repos",
+      "breakpoints": true
     }
   ]
 }

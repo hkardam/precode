@@ -2311,6 +2311,101 @@ h3.sec__title {
   }
 }
 
+/* Coding rules */
+.rules__note {
+  margin: var(--space-3) var(--space-4);
+}
+
+.rules__kind {
+  border-top: 1px solid var(--border);
+}
+
+.rules__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.rules__head .pc-btn {
+  flex: none;
+}
+
+.rules__head + .pc-list {
+  border-top: 1px solid var(--border);
+}
+
+.rules__about {
+  display: block;
+}
+
+.rules__scope, .rule-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.rules__scope {
+  margin: var(--space-1) 0;
+}
+
+.rules__scope .pc-chip, .rule-scope .pc-chip {
+  overflow-wrap: anywhere;
+}
+
+.rule-scope {
+  min-height: 40px;
+  padding: var(--space-1) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.rules__repo {
+  width: auto;
+  max-width: 100%;
+}
+
+.rule-repos {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule-repos label {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: center;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+/* Makes room for the scope, so the page doesn't have to scroll. */
+.rule-scope ~ .doc__body, .rule-scope ~ .doc-compare .doc-compare__texts {
+  --doc-height: max(360px, calc(100vh - 310px));
+}
+
+.rules__empty {
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.rule-templates {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule-template {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
 /* Documents */
 .doc-list__head, .doc__head {
   flex-wrap: wrap;

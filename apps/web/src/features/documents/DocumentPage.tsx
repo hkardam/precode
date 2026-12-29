@@ -1,10 +1,11 @@
 import { documentTypeLabels, type DocumentDetail } from '@cadence/contracts';
-import { Badge, Button, Dialog, Icon, Menu, Segmented, type MenuItem } from '@cadence/ui';
+import { Badge, Button, Icon, Menu, Segmented, type MenuItem } from '@cadence/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link, useBlocker, useNavigate, useParams } from 'react-router';
+import { lazy, Suspense, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { api, messageOf, queries } from '../../lib/api.ts';
 import { timeAgo } from '../../lib/format.ts';
+import { LeaveGuard } from '../../lib/LeaveGuard.tsx';
 import { Loaded } from '../../lib/LoadState.tsx';
 import { showToast } from '../../lib/toast.ts';
 import { useProject } from '../projects/useProject.ts';
@@ -89,17 +90,6 @@ function OpenDocument({ projectId, document }: { projectId: string; document: Do
   function saveText() {
     if (canEdit && isChanged && !save.isPending && !theirs) save.mutate({ version: base.version, content: text });
   }
-
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      isChanged && !isGone.current && currentLocation.pathname !== nextLocation.pathname,
-  );
-  useEffect(() => {
-    if (!isChanged) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [isChanged]);
 
   function format() {
     try {
@@ -272,25 +262,7 @@ function OpenDocument({ projectId, document }: { projectId: string; document: Do
           }}
         />
       )}
-      {blocker.state === 'blocked' && (
-        <Dialog
-          title="Leave without saving?"
-          onClose={() => blocker.reset()}
-          actions={
-            <>
-              <span className="pc-spacer" />
-              <Button variant="ghost" onClick={() => blocker.reset()}>
-                Stay
-              </Button>
-              <Button variant="danger" onClick={() => blocker.proceed()}>
-                Leave
-              </Button>
-            </>
-          }
-        >
-          <p>What you changed in {document.name} will be lost.</p>
-        </Dialog>
-      )}
+      <LeaveGuard name={document.name} isChanged={isChanged} isGone={isGone} />
     </section>
   );
 }

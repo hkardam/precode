@@ -88,6 +88,10 @@ export const queries = {
       // What was saved once never changes.
       staleTime: Infinity,
     }),
+  rules: (projectId: string) => queryOptions({ queryKey: ['rules', projectId], queryFn: () => api.rules(projectId) }),
+  rule: (projectId: string, id: string) =>
+    queryOptions({ queryKey: ['rule', projectId, id], queryFn: () => api.rule(projectId, id) }),
+  ruleTemplates: () => queryOptions({ queryKey: ['rule-templates'], queryFn: api.ruleTemplates }),
   invite: (secret: string) => queryOptions({ queryKey: ['invite', secret], queryFn: () => api.invite(secret) }),
   tasks: (filter: TaskFilter) =>
     queryOptions({ queryKey: ['tasks', filter], queryFn: () => api.tasks(filter), placeholderData: keepPreviousData }),

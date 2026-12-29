@@ -117,6 +117,16 @@ Each project keeps documents under **Cadence → Documents**: text, Markdown, JS
 - Every save is a new version. **History** compares them and puts an old one back. When two people edit at once, the second to save compares both texts first.
 - A preview of HTML, CSS or JavaScript uses the other files of its folder, by name. It runs in a sandboxed frame that can't reach the session or anything in Cadence, and scripts only run after **Run scripts**. Keep it that way: never give that frame `allow-same-origin`, and never serve a document as a page from the server.
 
+## Coding rules
+
+**Cadence → Coding rules** holds a project's rules and skills as Markdown files of up to 100 KB. A rule applies to the files in its scope. A skill is a guide for one kind of work, saved as `<name>/SKILL.md` with a name and description in its front matter. Everyone in the project can read them, and maintainers change them. They are only stored for now: nothing in Cadence follows them yet.
+
+- The **scope** says what a rule or skill is for: some of the project's repos, and in them the files that match patterns such as `server/**`. Each part left empty means all. The patterns are the `paths` list in the file's front matter, so downloads and templates keep them. The repos are saved in Cadence and not in the file, so templates leave them out, and using a template asks for them when the project has several.
+- When a repo is removed from the project, its rules keep the name and show a warning, instead of applying everywhere.
+- **Save as template** copies the whole set, so you can use it in other projects. Only you see the templates you saved.
+- **Templates** adds a template's files to the project. Files the project already has are kept as they are.
+- The sample for a Node.js backend with a React frontend is in `apps/server/src/modules/rules/built-in.ts`. Add others there.
+
 ## Whiteboards
 
 Each project has a **Whiteboards** tab, and **Whiteboards** in the main menu lists every board you can open. Everyone on a board sees the others' changes, pointers and names as they happen. Guests watch, everyone else in the project can draw, and only the creator or a maintainer can delete a board. **Export image** makes a PNG or SVG of the whole board or of what is selected.

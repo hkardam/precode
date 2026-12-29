@@ -15,3 +15,14 @@ export const unauthenticated = () => new AppError(401, 'unauthenticated', 'Sign 
 export const forbidden = (message: string) => new AppError(403, 'forbidden', message);
 export const notFound = (what: string) => new AppError(404, 'not_found', `${what} not found.`);
 export const conflict = (code: string, message: string) => new AppError(409, code, message);
+
+/** The database keeps names unique, also when two requests arrive together. */
+export async function orNameTaken<T>(name: string, write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (error) {
+    const { code } = ((error as Error).cause ?? error) as { code?: string };
+    if (code === '23505') throw conflict('name_taken', `There is already something called “${name}” here.`);
+    throw error;
+  }
+}

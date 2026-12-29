@@ -17,6 +17,8 @@ import { ProjectOverview } from '../features/projects/ProjectOverview.tsx';
 import { ProjectPage } from '../features/projects/ProjectPage.tsx';
 import { ProjectSettings } from '../features/projects/ProjectSettings.tsx';
 import { ProjectsPage } from '../features/projects/ProjectsPage.tsx';
+import { RulePage } from '../features/rules/RulePage.tsx';
+import { RulesPage } from '../features/rules/RulesPage.tsx';
 import { TaskPage } from '../features/tasks/TaskPage.tsx';
 import { TasksPage } from '../features/tasks/TasksPage.tsx';
 import { AppShell } from './AppShell.tsx';
@@ -51,6 +53,8 @@ export const router = createBrowserRouter([
               { path: 'cadence', element: <ProjectCadence /> },
               { path: 'cadence/documents', element: <DocumentsPage /> },
               { path: 'cadence/documents/:documentId', element: <DocumentPage /> },
+              { path: 'cadence/rules', element: <RulesPage /> },
+              { path: 'cadence/rules/:ruleId', element: <RulePage /> },
               { path: 'integrations', element: <ProjectIntegrations /> },
               { path: 'settings', element: <ProjectSettings /> },
             ],

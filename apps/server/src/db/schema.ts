@@ -7,9 +7,11 @@ import {
   commentKindSchema,
   noteKindSchema,
   projectRoleSchema,
+  ruleKindSchema,
   taskStatusSchema,
   tokenScopeSchema,
   trackerProviderSchema,
+  type RuleKind,
   type Section,
 } from '@cadence/contracts';
 import { sql } from 'drizzle-orm';
@@ -43,6 +45,7 @@ export const botModeEnum = pgEnum('bot_mode', values(botModeSchema.options));
 export const channelKindEnum = pgEnum('channel_kind', values(channelKindSchema.options));
 export const linkAccessEnum = pgEnum('link_access', values(linkAccessSchema.options));
 export const chatRoleEnum = pgEnum('chat_role', values(chatMessageSchema.shape.role.options));
+export const ruleKindEnum = pgEnum('rule_kind', values(ruleKindSchema.options));
 export const trackerProviderEnum = pgEnum('tracker_provider', values(trackerProviderSchema.options));
 
 const id = () => uuid().primaryKey().defaultRandom();
@@ -317,6 +320,52 @@ export const documentVersions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.documentId, t.version] })],
+);
+
+/** Coding rules and skills of a project, each a Markdown file. */
+export const rules = pgTable(
+  'rules',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    kind: ruleKindEnum().notNull(),
+    name: text().notNull(),
+    content: text().notNull(),
+    /** The repos it is for, by the project's names. Empty is all. Those the project removed stay. */
+    repos: text().array().notNull().default([]),
+    /** Goes up with every save. Earlier texts are not kept. */
+    version: integer().notNull().default(1),
+    updatedById: uuid()
+      .notNull()
+      .references(() => users.id),
+    updatedAt: at().notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('rules_name_key').on(t.projectId, t.kind, t.name)],
+);
+
+export interface RuleFile {
+  kind: RuleKind;
+  name: string;
+  content: string;
+}
+
+/** Copies of a project's rules and skills that someone saved to use again. Only they see them. */
+export const ruleTemplates = pgTable(
+  'rule_templates',
+  {
+    id: id(),
+    ownerId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    description: text().notNull(),
+    files: jsonb().$type<RuleFile[]>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('rule_templates_name_key').on(t.ownerId, sql`lower(${t.name})`)],
 );
 
 /** Whiteboards. */

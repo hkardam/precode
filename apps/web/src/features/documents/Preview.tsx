@@ -18,8 +18,12 @@ interface PreviewProps {
 
 export function Preview({ projectId, document, text }: PreviewProps) {
   const settled = useDebounced(text, 300);
-  if (document.type !== 'md') return <PagePreview projectId={projectId} document={document} text={settled} />;
-  const { settings, body } = splitFrontMatter(settled);
+  if (document.type === 'md') return <MarkdownPreview text={text} />;
+  return <PagePreview projectId={projectId} document={document} text={settled} />;
+}
+
+export function MarkdownPreview({ text }: { text: string }) {
+  const { settings, body } = splitFrontMatter(useDebounced(text, 300));
   return (
     <div className="doc-preview doc-preview--text">
       {settings !== null && <pre className="code-view">{settings}</pre>}
