@@ -2,6 +2,7 @@ import { minPasswordLength } from '@cadence/contracts';
 import { Field } from '@cadence/ui';
 import { api } from '../../lib/api.ts';
 import { AuthForm } from './AuthForm.tsx';
+import { PasswordField } from './PasswordField.tsx';
 
 export function SignUpPage() {
   return (
@@ -27,17 +28,12 @@ export function SignUpPage() {
               defaultValue={email}
             />
           </Field>
-          <Field label="Password" hint={`At least ${minPasswordLength} characters.`}>
-            <input
-              className="pc-input"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={minPasswordLength}
-              maxLength={200}
-            />
-          </Field>
+          <PasswordField
+            hint={`At least ${minPasswordLength} characters.`}
+            autoComplete="new-password"
+            minLength={minPasswordLength}
+            maxLength={200}
+          />
         </>
       )}
     </AuthForm>

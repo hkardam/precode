@@ -1,6 +1,7 @@
 import { Field } from '@cadence/ui';
 import { api } from '../../lib/api.ts';
 import { AuthForm } from './AuthForm.tsx';
+import { PasswordField } from './PasswordField.tsx';
 
 export function SignInPage() {
   return (
@@ -23,16 +24,7 @@ export function SignInPage() {
               autoFocus={!email}
             />
           </Field>
-          <Field label="Password">
-            <input
-              className="pc-input"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              autoFocus={Boolean(email)}
-            />
-          </Field>
+          <PasswordField autoComplete="current-password" autoFocus={Boolean(email)} />
         </>
       )}
     </AuthForm>

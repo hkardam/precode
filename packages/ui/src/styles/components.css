@@ -430,7 +430,7 @@
   gap: var(--space-1);
 }
 
-.field > span {
+.field > span, .field > label {
   font-size: 12px;
   font-weight: 500;
   color: var(--ink-muted);

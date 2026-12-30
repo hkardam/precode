@@ -1806,6 +1806,37 @@ html {
   overflow-wrap: anywhere;
 }
 
+.password {
+  position: relative;
+}
+
+.password .pc-input {
+  padding-right: var(--control-md);
+}
+
+/* Edge adds its own show button, which would sit next to ours. */
+.password .pc-input::-ms-reveal {
+  display: none;
+}
+
+.password__toggle {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--control-md);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.password__toggle:hover {
+  color: var(--ink);
+}
+
 .pc-nav__me {
   padding: var(--space-1) var(--space-2);
 }
