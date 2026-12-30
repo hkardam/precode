@@ -60,3 +60,20 @@ test('groups by status, person or date', () => {
   expect(titles({ groupBy: 'assignee' })).toEqual([['Ann', 1], ['Bob', 1]]);
   expect(titles({ groupBy: 'due', due: ['none'] })).toEqual([['No due date', 1], ['Finished earlier', 1]]);
 });
+
+test('groups by tag, rhythm, reviewer and project, with a last group for the rest', () => {
+  const tag = (name: string) => ({ name, color: '#000000' });
+  const [delivery, atlas] = [{ id: 'p1', name: 'Delivery' }, { id: 'p2', name: 'Atlas' }];
+  const all = [
+    task({ tags: [tag('ui'), tag('bug')], rhythm: 'free', reviewer: { id: bob, name: 'Bob' }, project: delivery }),
+    task({ tags: [tag('bug')], rhythm: null, reviewer: { id: bob, name: 'Bob' }, project: atlas }),
+    task({ rhythm: 'free', reviewer: { id: ann, name: 'Ann' }, project: delivery }),
+  ];
+  const titles = (more: object) => groupTasks(all, { ...defaultConfig, ...more }, today).map((g) => [g.title, g.tasks.length]);
+  expect(titles({ groupBy: 'tag' })).toEqual([['bug', 2], ['ui', 1], ['No tags', 1]]);
+  expect(titles({ groupBy: 'rhythm' })).toEqual([['Free', 2], ['Plan', 0], ['Review', 0], ['No rhythm', 1]]);
+  expect(titles({ groupBy: 'reviewer' })).toEqual([['Ann', 1], ['Bob', 2]]);
+  expect(titles({ groupBy: 'project' })).toEqual([['Atlas', 1], ['Delivery', 2]]);
+  const tagged = groupTasks(all.slice(0, 2), { ...defaultConfig, groupBy: 'tag', tags: ['bug'] }, today);
+  expect(tagged.map(({ title }) => title)).toEqual(['bug']);
+});

@@ -5,6 +5,7 @@ export * from './documents.ts';
 export * from './enums.ts';
 export * from './integrations.ts';
 export * from './mentions.ts';
+export * from './moves.ts';
 export * from './plain-text.ts';
 export * from './models.ts';
 export * from './repos.ts';

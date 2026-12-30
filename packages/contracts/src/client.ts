@@ -86,6 +86,7 @@ import {
   type CreateRuleTemplateInput,
   type SaveRuleInput,
 } from './rules.ts';
+import type { MoveTaskInput } from './moves.ts';
 import type { AddTagInput, RemoveTagInput, UpdateTagInput } from './tags.ts';
 import { savedViewSchema, type CreateViewInput, type UpdateViewInput } from './views.ts';
 
@@ -331,6 +332,7 @@ export function createClient({
     task: (key: string) => request('GET', task(key), taskDetailSchema),
     createTask: (input: CreateTaskInput) => request('POST', '/tasks', taskDetailSchema, input),
     updateTask: (key: string, input: UpdateTaskInput) => request('PATCH', task(key), taskDetailSchema, input),
+    moveTask: (key: string, input: MoveTaskInput) => request('POST', `${task(key)}/move`, taskDetailSchema, input),
     addComment: (key: string, input: MessageInput) =>
       request('POST', `${task(key)}/comments`, taskDetailSchema, input),
     replyToComment: (id: string, input: MessageInput) =>

@@ -1,4 +1,5 @@
 import {
+  boardColumnSchema,
   sectionText,
   taskKey,
   taskNumberOf,
@@ -16,7 +17,7 @@ import { activity, comments, noteReplies, notes, projectMembers, projects, tasks
 import { notFound } from '../../lib/errors.ts';
 import { withColors } from '../projects/tags.ts';
 import { queueActivity } from '../notices/outbox.ts';
-import { canWorkRole, permissionsFor, type Actor, type ProjectActor } from './policy.ts';
+import { canWorkRole, moveBlock, permissionsFor, type Actor, type ProjectActor } from './policy.ts';
 
 export type TaskRow = typeof tasks.$inferSelect & { isCadenceOn: boolean };
 
@@ -98,7 +99,8 @@ const iso = (value: Date | null) => value?.toISOString() ?? null;
 
 function toSummary(row: JoinedTask, actor: Actor): TaskSummary {
   const { task } = row;
-  const can = permissionsFor(task, { ...actor, role: row.role });
+  const member = { ...actor, role: row.role };
+  const can = permissionsFor(task, member);
   // Maintainers may review everything, but only what was meant for them is waiting on them.
   const isAskedToReview = can.review && (actor.id === task.reviewerId || actor.id === task.creatorId);
   return {
@@ -106,6 +108,12 @@ function toSummary(row: JoinedTask, actor: Actor): TaskSummary {
     title: task.title,
     description: task.description,
     status: task.status,
+    blockedMoves: Object.fromEntries(
+      boardColumnSchema.options.flatMap((column) => {
+        const block = moveBlock(task, member, column);
+        return block ? [[column, block]] : [];
+      }),
+    ),
     project: row.project,
     creator: row.creator,
     assignee: row.assignee,

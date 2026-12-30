@@ -270,3 +270,62 @@ describe('rhythm', () => {
     expect((await taskWith(undefined, id)).rhythm).toBeNull();
   });
 });
+
+describe('moving on the board', () => {
+  const free = async () => {
+    const key = await newTask();
+    await otherLead.api.updateTask(key, { rhythm: 'free' });
+    return key;
+  };
+
+  test('a free task goes anywhere, and leaves the same traces as the buttons', async () => {
+    const key = await free();
+    const before = (await dev.api.task(key)).activity.length;
+    const branch = `${key.toLowerCase()}-delivery-otp-check`;
+    expect((await dev.api.moveTask(key, { to: 'submitted' })).status).toBe('submitted');
+    expect(await dev.api.moveTask(key, { to: 'in_progress' })).toMatchObject({ status: 'in_progress', branch, approvedBy: null });
+    await dev.api.moveTask(key, { to: 'done' });
+    const { activity, status } = await dev.api.moveTask(key, { to: 'open' });
+    expect(status).toBe('open');
+    expect(activity.slice(before).map(({ kind, detail }) => [kind, detail])).toEqual([
+      ['submitted', null],
+      ['started', branch],
+      ['done', null],
+      ['details_changed', 'status to “Open”'],
+    ]);
+  });
+
+  test('with the review rhythm, only an approval opens the way past the review', async () => {
+    const { key } = await submitted();
+    const blocked = async (to: 'approved' | 'in_progress' | 'done', who = dev) =>
+      expect((await failure(who.api.moveTask(key, { to }))).code).toBe('move_blocked');
+    for (const to of ['approved', 'in_progress', 'done'] as const) {
+      await blocked(to);
+      await blocked(to, lead);
+    }
+    // Going around the review doesn't help either.
+    await dev.api.moveTask(key, { to: 'open' });
+    await blocked('done');
+    await dev.api.moveTask(key, { to: 'submitted' });
+    await lead.api.approve(key, { version: 1 });
+    await dev.api.moveTask(key, { to: 'in_progress' });
+    expect(await dev.api.moveTask(key, { to: 'approved' })).toMatchObject({ approvedBy: { name: 'Neha' } });
+    // Once the solution can change again, the approval is gone.
+    expect(await dev.api.moveTask(key, { to: 'draft' })).toMatchObject({ status: 'draft', approvedBy: null, approvedAt: null });
+    await blocked('approved');
+  });
+
+  test('changes that were requested stay requested in the same column', async () => {
+    const { key, version } = await submitted();
+    await lead.api.requestChanges(key, { version, text: 'Add a timeout.' });
+    expect((await dev.api.moveTask(key, { to: 'draft' })).status).toBe('changes');
+  });
+
+  test('dragging to ready is no approval under a stricter rhythm', async () => {
+    const key = await free();
+    await dev.api.moveTask(key, { to: 'approved' });
+    await otherLead.api.updateTask(key, { rhythm: 'review' });
+    expect((await failure(dev.api.start(key))).status).toBe(409);
+    expect((await dev.api.check({ taskKey: key, repo: null })).outcome).toBe('failed');
+  });
+});

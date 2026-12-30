@@ -1,9 +1,14 @@
 import {
+  boardColumnLabels,
+  boardColumnSchema,
   dueBucketLabels,
   dueBucketSchema,
+  rhythmLabels,
+  rhythmSchema,
   statusLabels,
   taskStatusSchema,
   viewConfigSchema,
+  type BoardColumn,
   type DueBucket,
   type TaskStatus,
   type TaskSummary,
@@ -78,42 +83,91 @@ export interface Group {
   title: string;
   tasks: TaskSummary[];
   isReady?: boolean;
+  /** Tags only. */
+  color?: string;
+  /** Where a task dropped here goes. Only while grouped by status. */
+  column?: BoardColumn;
 }
 
-const statusColumns: { title: string; statuses: TaskStatus[] }[] = [
-  { title: 'Open', statuses: ['open'] },
-  { title: 'Solution draft', statuses: ['draft', 'changes'] },
-  { title: 'In review', statuses: ['submitted'] },
-  { title: 'Ready for agents', statuses: ['approved'] },
-  { title: 'In progress', statuses: ['in_progress'] },
-  { title: 'Done', statuses: ['done'] },
-];
+const statusColumns = boardColumnSchema.options.map((column) => ({
+  column,
+  title: boardColumnLabels[column],
+  statuses: (column === 'draft' ? ['draft', 'changes'] : [column]) as TaskStatus[],
+}));
 
 /** The board's columns, or the list's parts. Filtered-out statuses and dates get none. */
 export function groupTasks(tasks: TaskSummary[], config: ViewConfig, today = new Date()): Group[] {
-  if (config.groupBy === 'assignee') {
-    const people = new Map(tasks.map(({ assignee }) => [assignee.id, assignee.name]));
-    return [...people]
-      .map(([id, name]) => ({ key: id, title: name, tasks: tasks.filter((task) => task.assignee.id === id) }))
-      .toSorted((a, b) => a.title.localeCompare(b.title));
+  switch (config.groupBy) {
+    case 'assignee':
+      return groupByRef(tasks, (task) => task.assignee);
+    case 'reviewer':
+      return groupByRef(tasks, (task) => task.reviewer);
+    case 'project':
+      return groupByRef(tasks, (task) => task.project);
+    case 'tag':
+      return groupByTag(tasks, config);
+    case 'rhythm':
+      return [
+        ...rhythmSchema.options.map((rhythm) => ({
+          key: rhythm,
+          title: rhythmLabels[rhythm],
+          tasks: tasks.filter((task) => task.rhythm === rhythm),
+        })),
+        ...rest('No rhythm', tasks.filter((task) => task.rhythm === null)),
+      ];
+    case 'due':
+      return groupByDue(tasks, config, today);
+    case 'status':
+      return groupByStatus(tasks, config);
   }
-  if (config.groupBy === 'due') {
-    const inBucket = (bucket: DueBucket | null) => tasks.filter((task) => dueBucketOf(task, today) === bucket);
-    const finished = inBucket(null);
-    return [
-      ...dueBucketSchema.options
-        .filter((bucket) => !config.due.length || config.due.includes(bucket))
-        .map((bucket) => ({ key: bucket, title: dueBucketLabels[bucket], tasks: inBucket(bucket) })),
-      ...(finished.length ? [{ key: 'finished', title: 'Finished earlier', tasks: finished }] : []),
-    ];
-  }
+}
+
+/** A last group for what fits no other. Only there when it is needed. */
+const rest = (title: string, tasks: TaskSummary[]): Group[] => (tasks.length ? [{ key: 'rest', title, tasks }] : []);
+
+function groupByRef(tasks: TaskSummary[], refOf: (task: TaskSummary) => { id: string; name: string }): Group[] {
+  const refs = new Map(tasks.map((task) => [refOf(task).id, refOf(task).name]));
+  return [...refs]
+    .map(([id, name]) => ({ key: id, title: name, tasks: tasks.filter((task) => refOf(task).id === id) }))
+    .toSorted((a, b) => a.title.localeCompare(b.title));
+}
+
+/** A task with several tags is in the group of each. With a filter on tags, only those get a group. */
+function groupByTag(tasks: TaskSummary[], config: ViewConfig): Group[] {
+  const tags = new Map(tasks.flatMap((task) => task.tags).map((tag) => [tag.name, tag]));
+  return [
+    ...[...tags.values()]
+      .filter(({ name }) => !config.tags.length || config.tags.includes(name))
+      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .map(({ name, color }) => ({
+        key: `tag:${name}`,
+        title: name,
+        color,
+        tasks: tasks.filter((task) => task.tags.some((tag) => tag.name === name)),
+      })),
+    ...rest('No tags', tasks.filter((task) => !task.tags.length)),
+  ];
+}
+
+function groupByDue(tasks: TaskSummary[], config: ViewConfig, today: Date): Group[] {
+  const inBucket = (bucket: DueBucket | null) => tasks.filter((task) => dueBucketOf(task, today) === bucket);
+  return [
+    ...dueBucketSchema.options
+      .filter((bucket) => !config.due.length || config.due.includes(bucket))
+      .map((bucket) => ({ key: bucket, title: dueBucketLabels[bucket], tasks: inBucket(bucket) })),
+    ...rest('Finished earlier', inBucket(null)),
+  ];
+}
+
+function groupByStatus(tasks: TaskSummary[], config: ViewConfig): Group[] {
   return statusColumns
     .filter(({ statuses }) => !config.statuses.length || statuses.some((status) => config.statuses.includes(status)))
-    .map(({ title, statuses }) => ({
+    .map(({ column, title, statuses }) => ({
       key: title,
       title,
       tasks: tasks.filter(({ status }) => statuses.includes(status)),
-      isReady: statuses.includes('approved'),
+      isReady: column === 'approved',
+      column,
     }));
 }
 

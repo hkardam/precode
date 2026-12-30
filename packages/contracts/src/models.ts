@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { projectRoleSchema, rhythmSchema, taskStatusSchema } from './enums.ts';
+import { boardColumnSchema, moveBlockSchema } from './moves.ts';
 import { sectionsSchema } from './sections.ts';
 import { tagSchema } from './tags.ts';
 
@@ -69,6 +70,8 @@ export const taskSummarySchema = z.object({
   title: z.string(),
   description: z.string(),
   status: taskStatusSchema,
+  /** The board's columns the signed-in user can't move it to, and why. Any other is fine. */
+  blockedMoves: z.partialRecord(boardColumnSchema, moveBlockSchema),
   project: z.object({ id: z.uuid(), name: z.string() }),
   creator: userRefSchema,
   assignee: userRefSchema,

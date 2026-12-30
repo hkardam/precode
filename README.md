@@ -183,9 +183,17 @@ While Cadence is on in a project, each task has a **rhythm**, which decides when
 - While Cadence is off, tasks show no rhythm and always need an approved solution. Their rhythm is kept for when it is turned on again.
 - The rules are in `apps/server/src/modules/tasks/policy.ts`, and `cadence check` follows them too.
 
+## Moving tasks
+
+Tasks move along with the buttons on their page, or by dragging their card to another column of the board.
+
+- The assignee, the creator, the reviewer and maintainers can drag a task.
+- *Free* tasks can go anywhere. *Plan* tasks need a submitted solution before Ready for agents, In progress or Done. *Review* tasks, and all tasks while Cadence is off, need an approval for those three, so they can't skip the review.
+- Moving a task back to In review or before clears its approval.
+
 ## Views
 
-Issues can be filtered by status, tag, assignee and due date, and grouped by status, assignee or due date. A task has to match every filter, by any of the values chosen in it. In a project's **Issues** tab, **Save as view** keeps the filters, search, grouping and layout under a name, for yourself or for everyone in the project.
+Issues can be filtered by status, tag, assignee and due date, and grouped by status, assignee, reviewer, due date, tag, rhythm or, across all projects, project. Groups are the board's columns, and parts of the list that open and close. A task with several tags is in each of their groups. A task has to match every filter, by any of the values chosen in it. In a project's **Issues** tab, **Save as view** keeps the filters, search, grouping and layout under a name, for yourself or for everyone in the project.
 
 - Shared views can be changed by their owner and by maintainers. Guests can only save views for themselves.
 - *Assigned to me* and the like are relative to whoever looks, so a shared view shows everyone their own tasks.

@@ -116,8 +116,10 @@ export function ReviewBox({ task, saveFirst, isPinned = false }: ReviewBoxProps)
         return {
           tone: 'approved',
           icon: 'check',
-          title: `Approved by ${task.approvedBy?.name ?? reviewer.name}`,
-          detail: `${task.approvedAt ? `${timeAgo(task.approvedAt)} · ` : ''}ready for ${assignee.name} or a coding agent to build`,
+          title: task.approvedBy ? `Approved by ${task.approvedBy.name}` : 'Ready, without an approval',
+          detail: !task.approvedBy && !can.start && task.rhythm !== 'free' && task.rhythm !== 'plan'
+            ? 'Work can’t start before the solution is approved. Move it back to review.'
+            : `${task.approvedAt ? `${timeAgo(task.approvedAt)} · ` : ''}ready for ${assignee.name} or a coding agent to build`,
           actions: (
             <>
               {can.revoke && (

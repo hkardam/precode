@@ -1,14 +1,19 @@
 import {
+  groupByLabels,
+  groupBySchema,
+  moveBlockLabels,
   plainText,
   rhythmDescriptions,
   rhythmLabels,
+  type BoardColumn,
   type Project,
   type TaskFilter,
   type TaskSummary,
   type ViewConfig,
 } from '@cadence/contracts';
-import { Avatar, Button, EmptyState, Picker, Segmented, type PickerOption } from '@cadence/ui';
+import { Avatar, Button, EmptyState, Icon, Picker, Segmented, type PickerOption } from '@cadence/ui';
 import { useQuery } from '@tanstack/react-query';
+import { useState, type DragEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { queries } from '../../lib/api.ts';
 import { dueLabel } from '../../lib/format.ts';
@@ -19,6 +24,7 @@ import { useDebounced } from '../../lib/useDebounced.ts';
 import { byUrgency } from './order.ts';
 import { SavedViews } from './SavedViews.tsx';
 import { TaskRow } from './TaskRow.tsx';
+import { useMoveTask } from './useMoveTask.ts';
 import {
   configFromParams,
   defaultConfig,
@@ -60,6 +66,8 @@ export function TaskBrowser({ project }: { project?: Project }) {
   }
   const change = (changes: Partial<ViewConfig>) =>
     show({ ...config, ...changes }, { saved: params.get('saved'), projectId: params.get('project') });
+
+  const move = useMoveTask();
 
   const all = tasks.data ?? [];
   const tags = project?.tags ?? [...new Map(all.flatMap((task) => task.tags).map((tag) => [tag.name, tag])).values()];
@@ -150,9 +158,14 @@ export function TaskBrowser({ project }: { project?: Project }) {
             value={config.groupBy}
             onChange={(event) => change({ groupBy: event.target.value as ViewConfig['groupBy'] })}
           >
-            <option value="status">Group by status</option>
-            <option value="assignee">Group by assignee</option>
-            <option value="due">Group by due date</option>
+            {groupBySchema.options
+              // One project is a single group.
+              .filter((value) => value !== 'project' || !project || config.groupBy === 'project')
+              .map((value) => (
+                <option key={value} value={value}>
+                  Group by {groupByLabels[value]}
+                </option>
+              ))}
           </select>
           <Segmented
             label="Layout"
@@ -180,7 +193,11 @@ export function TaskBrowser({ project }: { project?: Project }) {
             );
           }
           const groups = groupTasks(shown, config);
-          return config.layout === 'list' ? <List groups={groups} /> : <Board groups={groups} />;
+          return config.layout === 'list' ? (
+            <List groups={groups} scope={`${project?.id ?? 'all'}:${config.groupBy}`} />
+          ) : (
+            <Board groups={groups} onDrop={(task, to) => move.mutate({ task, to })} />
+          );
         }}
       </Loaded>
     </>
@@ -215,53 +232,136 @@ function Filter({ label, options, selected, unknown, onChange }: FilterProps) {
   );
 }
 
-function List({ groups }: { groups: Group[] }) {
+/** Which groups are closed. Kept until the page is reloaded, so opening a task and coming back changes nothing. */
+const closedGroups = new Set<string>();
+
+/** The scope keeps the groups of different projects and groupings apart. */
+function List({ groups, scope }: { groups: Group[]; scope: string }) {
   return (
     <div className="pc-card">
       {groups
         .filter(({ tasks }) => tasks.length)
-        .map(({ key, title, tasks }) => (
-          <section key={key} aria-label={title}>
-            <h2 className="list-group">
-              {title} <span className="pc-count">{tasks.length}</span>
-            </h2>
-            <ul className="pc-list">
-              {tasks.map((task) => (
-                <TaskRow key={task.key} task={task} />
-              ))}
-            </ul>
-          </section>
-        ))}
+        .map(({ key, title, tasks, color }) => {
+          const id = `${scope}:${key}`;
+          return (
+            <details
+              key={id}
+              className="list-part"
+              open={!closedGroups.has(id)}
+              onToggle={(event) => {
+                if (event.currentTarget.open) closedGroups.delete(id);
+                else closedGroups.add(id);
+              }}
+            >
+              <summary>
+                <Icon name="down" />
+                {color && <TagDot color={color} />}
+                <h2 className="list-group">{title}</h2>
+                <span className="pc-count">{tasks.length}</span>
+              </summary>
+              <ul className="pc-list">
+                {tasks.map((task) => (
+                  <TaskRow key={task.key} task={task} />
+                ))}
+              </ul>
+            </details>
+          );
+        })}
     </div>
   );
 }
 
-function Board({ groups }: { groups: Group[] }) {
+interface BoardProps {
+  groups: Group[];
+  onDrop: (task: TaskSummary, to: BoardColumn) => void;
+}
+
+/** Grouped by status, cards can be dragged to another column. */
+function Board({ groups, onDrop }: BoardProps) {
+  const [dragged, setDragged] = useState<TaskSummary | null>(null);
+  const [over, setOver] = useState<BoardColumn | null>(null);
+  const stop = () => {
+    setDragged(null);
+    setOver(null);
+  };
+
+  function dropProps({ column, tasks }: Group) {
+    if (!dragged || !column || dragged.blockedMoves[column]) return {};
+    if (tasks.some(({ key }) => key === dragged.key)) return {};
+    return {
+      onDragOver: (event: DragEvent) => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        if (over !== column) setOver(column);
+      },
+      onDragLeave: (event: DragEvent) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null);
+      },
+      onDrop: (event: DragEvent) => {
+        event.preventDefault();
+        // The card goes to another column, and then never hears that the drag has ended.
+        stop();
+        onDrop(dragged, column);
+      },
+    };
+  }
+
   return (
     <div className="board">
-      {groups.map(({ key, title, tasks, isReady }) => (
-        <section key={key} className="board__col" aria-label={title}>
-          <div className="board__head">
-            {isReady && <span className="dot" />}
-            {title}
-            <span className="pc-spacer" />
-            <span className="pc-count">{tasks.length}</span>
-          </div>
-          {tasks.map((task) => (
-            <TaskCard key={task.key} task={task} />
-          ))}
-          {!tasks.length && <div className="small pc-muted board__none">None</div>}
-        </section>
-      ))}
+      {groups.map((group) => {
+        const { key, title, tasks, isReady, color, column } = group;
+        const block = dragged && column && dragged.blockedMoves[column];
+        const look = block ? ' board__col--blocked' : column && over === column ? ' board__col--over' : '';
+        return (
+          <section key={key} className={`board__col${look}`} aria-label={title} {...dropProps(group)}>
+            <div className="board__head">
+              {color && <TagDot color={color} />}
+              {isReady && <span className="dot" />}
+              {title}
+              <span className="pc-spacer" />
+              <span className="pc-count">{tasks.length}</span>
+            </div>
+            {block && <div className="small board__block">{moveBlockLabels[block]}</div>}
+            {tasks.map((task) => (
+              <TaskCard
+                key={task.key}
+                task={task}
+                isDragged={dragged?.key === task.key}
+                onDrag={column && !task.blockedMoves[column] ? setDragged : undefined}
+                onDragEnd={stop}
+              />
+            ))}
+            {!tasks.length && <div className="small pc-muted board__none">None</div>}
+          </section>
+        );
+      })}
     </div>
   );
 }
 
 const nextStepLabels = { write: 'Write', review: 'Review' };
 
-function TaskCard({ task }: { task: TaskSummary }) {
+interface TaskCardProps {
+  task: TaskSummary;
+  isDragged: boolean;
+  /** Without it, the card stays where it is. */
+  onDrag: ((task: TaskSummary) => void) | undefined;
+  onDragEnd: () => void;
+}
+
+function TaskCard({ task, isDragged, onDrag, onDragEnd }: TaskCardProps) {
   return (
-    <article className="pc-card tcard">
+    <article
+      className={isDragged ? 'pc-card tcard tcard--dragged' : 'pc-card tcard'}
+      draggable={onDrag !== undefined}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', task.key);
+        // Browsers give up the drag when the page changes while it starts.
+        setTimeout(() => onDrag?.(task));
+      }}
+      onDragEnd={onDragEnd}
+    >
       <div className="pc-row-flex small tcard__facts">
         <span className="pc-mono pc-muted nw">{task.key}</span>
         {task.rhythm && (
@@ -273,7 +373,7 @@ function TaskCard({ task }: { task: TaskSummary }) {
         <span className="pc-muted nw">{dueLabel(task.dueOn, task.status === 'done')}</span>
       </div>
       <h3>
-        <Link className="cover-link" to={`/tasks/${task.key}`}>
+        <Link className="cover-link" draggable={false} to={`/tasks/${task.key}`}>
           {task.title}
         </Link>
       </h3>

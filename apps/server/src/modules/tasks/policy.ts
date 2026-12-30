@@ -1,4 +1,14 @@
-import type { LinkAccess, ProjectRole, Rhythm, TaskPermissions, TaskStatus } from '@cadence/contracts';
+import {
+  isSectionEmpty,
+  type BoardColumn,
+  type LinkAccess,
+  type MoveBlock,
+  type ProjectRole,
+  type Rhythm,
+  type Section,
+  type TaskPermissions,
+  type TaskStatus,
+} from '@cadence/contracts';
 
 export interface Actor {
   id: string;
@@ -17,6 +27,8 @@ export interface TaskFacts {
   assigneeId: string;
   reviewerId: string;
   submittedById: string | null;
+  /** Set by an approval only, and cleared when the solution can change again. */
+  approvedAt: Date | string | null;
   rhythm: Rhythm;
   /** Whether Cadence is on in the task's project. */
   isCadenceOn: boolean;
@@ -29,10 +41,17 @@ const startableStatuses: Record<Rhythm, TaskStatus[]> = {
 };
 
 /** Whether the task's rhythm lets work start now. Without Cadence, every solution needs approval. */
-export const mayStart = (task: Pick<TaskFacts, 'status' | 'rhythm' | 'isCadenceOn'>) =>
-  startableStatuses[task.isCadenceOn ? task.rhythm : 'review'].includes(task.status);
+export const mayStart = (task: Pick<TaskFacts, 'status' | 'rhythm' | 'isCadenceOn' | 'approvedAt'>) => {
+  const rhythm = rhythmOf(task);
+  // A task can also be dragged to "ready", which approves nothing.
+  return startableStatuses[rhythm].includes(task.status) && (rhythm !== 'review' || task.approvedAt !== null);
+};
 
-const hasStarted = (status: TaskStatus) => status === 'in_progress' || status === 'done';
+const rhythmOf = (task: Pick<TaskFacts, 'rhythm' | 'isCadenceOn'>): Rhythm => (task.isCadenceOn ? task.rhythm : 'review');
+
+export const isBeforeReview = (status: TaskStatus) => ['open', 'draft', 'changes'].includes(status);
+
+export const hasStarted = (status: TaskStatus) => status === 'in_progress' || status === 'done';
 
 /** Work that was allowed to start may also be merged. */
 export const mayMerge = (task: Parameters<typeof mayStart>[0]) => hasStarted(task.status) || mayStart(task);
@@ -88,7 +107,7 @@ export function permissionsFor(task: TaskFacts, actor: ProjectActor): TaskPermis
       isWorker &&
       (canManageRole(actor.role) || actor.id === task.creatorId),
     comment: true,
-    editSolution: isAssignee && ['open', 'draft', 'changes'].includes(task.status),
+    editSolution: isAssignee && isBeforeReview(task.status),
     withdraw: isAssignee && task.status === 'submitted',
     addNotes: isReviewer && ['submitted', 'changes'].includes(task.status),
     review: isReviewer && task.status === 'submitted',
@@ -96,4 +115,35 @@ export function permissionsFor(task: TaskFacts, actor: ProjectActor): TaskPermis
     start: isAssignee && mayStart(task),
     finish: (isAssignee || isReviewer) && task.status === 'in_progress',
   };
+}
+
+export const columnOf = (status: TaskStatus): BoardColumn => (status === 'changes' ? 'draft' : status);
+
+/** Why someone can't move a task to a column of the board, or null if they can. */
+export function moveBlock(
+  task: TaskFacts & { sections: Section[] },
+  actor: ProjectActor,
+  target: BoardColumn,
+): MoveBlock | null {
+  const isInvolved = [task.assigneeId, task.creatorId, task.reviewerId].includes(actor.id);
+  if (!canWorkRole(actor.role) || !(isInvolved || canManageRole(actor.role))) return 'people';
+  if (target === columnOf(task.status)) return null;
+
+  const rhythm = rhythmOf(task);
+  if (rhythm === 'free') return null;
+  switch (target) {
+    case 'open':
+    case 'draft':
+      return null;
+    case 'submitted':
+      if (isBeforeReview(task.status) && actor.id !== task.assigneeId) return 'assignee';
+      return task.sections.every(isSectionEmpty) ? 'solution' : null;
+    case 'approved':
+    case 'in_progress':
+    case 'done':
+      if (task.approvedAt !== null) return null;
+      if (target !== 'approved' && hasStarted(task.status)) return null;
+      if (rhythm === 'review') return 'approval';
+      return hasStarted(task.status) || ['submitted', 'approved'].includes(task.status) ? null : 'submission';
+  }
 }

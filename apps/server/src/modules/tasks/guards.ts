@@ -7,7 +7,7 @@ import { allStatuses, type TaskRow } from './repository.ts';
 export function assertCan(task: TaskRow, actor: ProjectActor, permission: keyof TaskPermissions, action: string): void {
   if (permissionsFor(task, actor)[permission]) return;
   const allowedInAnotherStatus = allStatuses.some(
-    (status) => permissionsFor({ ...task, status }, actor)[permission],
+    (status) => permissionsFor({ ...task, status, approvedAt: new Date() }, actor)[permission],
   );
   if (allowedInAnotherStatus) {
     throw conflict('wrong_status', `You can't ${action} while the task is “${statusLabels[task.status]}”.`);

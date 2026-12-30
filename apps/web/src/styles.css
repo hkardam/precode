@@ -2984,7 +2984,6 @@ h3.sec__title {
 
 .list-group {
   margin: 0;
-  padding: var(--space-3) var(--space-4) var(--space-1);
   font: 600 13px/20px var(--font-sans);
 }
 
@@ -2998,4 +2997,60 @@ h3.sec__title {
 .tcard__facts {
   flex-wrap: wrap;
   row-gap: 0;
+}
+
+/* Dragging tasks to another column */
+.tcard[draggable="true"] {
+  cursor: grab;
+}
+
+.tcard--dragged {
+  opacity: .4;
+}
+
+.board__col--over {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.board__col--blocked {
+  opacity: .55;
+}
+
+.board__block {
+  padding: 0 var(--space-2);
+  color: var(--rejected);
+}
+
+/* The list's groups, which open and close */
+.list-part + .list-part {
+  border-top: 1px solid var(--border);
+}
+
+.list-part > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  list-style: none;
+}
+
+.list-part > summary::-webkit-details-marker {
+  display: none;
+}
+
+.list-part > summary:hover {
+  background: var(--surface-200);
+}
+
+.list-part > summary > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-muted);
+  transition: transform .15s ease;
+}
+
+.list-part:not([open]) > summary > svg {
+  transform: rotate(-90deg);
 }

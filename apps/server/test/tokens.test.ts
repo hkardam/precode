@@ -85,6 +85,9 @@ describe('checks', () => {
       return (await dev.api.check({ taskKey: key.toLowerCase(), repo })).outcome;
     };
     for (const status of ['open', 'draft', 'submitted', 'changes'] as const) expect(await outcome(status)).toBe('failed');
+    // Dragged to “ready”: nobody approved it.
+    expect(await outcome('approved')).toBe('failed');
+    await t.db.update(tasks).set({ approvedAt: new Date() }).where(eq(tasks.number, Number(key.slice(4))));
     for (const status of ['approved', 'in_progress', 'done'] as const) expect(await outcome(status)).toBe('passed');
     expect(await outcome('approved', null)).toBe('passed');
     expect(await outcome('approved', 'shop/delivery-web')).toBe('warning');

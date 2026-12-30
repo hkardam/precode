@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { taskStatusSchema, type ProjectRole, type TaskPermissions, type TaskStatus } from '@cadence/contracts';
+import { boardColumnSchema, taskStatusSchema, type ProjectRole, type Section, type TaskPermissions, type TaskStatus } from '@cadence/contracts';
 import { branchName } from './branch.ts';
-import { permissionsFor, type TaskFacts } from './policy.ts';
+import { moveBlock, permissionsFor, type TaskFacts } from './policy.ts';
 
 const person = (id: string, role: ProjectRole) => ({ id, name: id, email: `${id}@cadence.test`, role });
 const task = (status: TaskStatus, changes: Partial<TaskFacts> = {}): TaskFacts => ({
@@ -10,6 +10,7 @@ const task = (status: TaskStatus, changes: Partial<TaskFacts> = {}): TaskFacts =
   assigneeId: 'author',
   reviewerId: 'reviewer',
   submittedById: status === 'open' || status === 'draft' ? null : 'author',
+  approvedAt: status === 'approved' ? new Date() : null,
   rhythm: 'review',
   isCadenceOn: true,
   ...changes,
@@ -70,4 +71,43 @@ describe('permissions', () => {
 test('branch names use the key and the first three meaningful words', () => {
   expect(branchName('CAD-147', 'Delivery OTP check at the doorstep')).toBe('cad-147-delivery-otp-check');
   expect(branchName('CAD-9', 'संपर्क')).toBe('cad-9');
+});
+
+describe('moving a task on the board', () => {
+  const solution: Section[] = [{ id: 'plan', title: 'Plan', type: 'text', body: 'Do it.' }];
+  const blocks = (status: TaskStatus, changes: Partial<TaskFacts> = {}, sections = solution, id = 'author') =>
+    Object.fromEntries(
+      boardColumnSchema.options.flatMap((column) => {
+        const block = moveBlock({ ...task(status, changes), sections }, person(id, 'developer'), column);
+        return block ? [[column, block]] : [];
+      }),
+    );
+  const needsApproval = { approved: 'approval', in_progress: 'approval', done: 'approval' } as const;
+
+  test('with the review rhythm, nothing gets past the review without an approval', () => {
+    for (const status of ['open', 'draft', 'changes', 'submitted'] as const) expect(blocks(status)).toEqual(needsApproval);
+    expect(blocks('submitted', { rhythm: 'free', isCadenceOn: false })).toEqual(needsApproval);
+    expect(blocks('approved')).toEqual({});
+    // Dragged to "ready" while another rhythm allowed it.
+    expect(blocks('approved', { approvedAt: null })).toEqual({ in_progress: 'approval', done: 'approval' });
+    expect(permissionsFor(task('approved', { approvedAt: null }), person('author', 'developer')).start).toBe(false);
+  });
+
+  test('other rhythms ask for less', () => {
+    expect(blocks('open', { rhythm: 'free' }, [])).toEqual({});
+    expect(blocks('submitted', { rhythm: 'plan' })).toEqual({});
+    expect(blocks('open', { rhythm: 'plan' })).toEqual({ approved: 'submission', in_progress: 'submission', done: 'submission' });
+  });
+
+  test('a review needs a solution, submitted by the assignee', () => {
+    expect(blocks('open', {}, []).submitted).toBe('solution');
+    expect(blocks('open', {}, solution, 'creator').submitted).toBe('assignee');
+  });
+
+  test('only people involved in the task can move it', () => {
+    expect(new Set(Object.values(blocks('open', { rhythm: 'free' }, solution, 'someone')))).toEqual(new Set(['people']));
+    const free = { ...task('open', { rhythm: 'free' }), sections: [] };
+    expect(moveBlock(free, person('someone', 'maintainer'), 'done')).toBeNull();
+    expect(moveBlock(free, person('author', 'guest'), 'done')).toBe('people');
+  });
 });

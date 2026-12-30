@@ -14,8 +14,18 @@ export const dueBucketLabels: Record<DueBucket, string> = {
   none: 'No due date',
 };
 
-export const groupBySchema = z.enum(['status', 'assignee', 'due']);
+export const groupBySchema = z.enum(['status', 'assignee', 'reviewer', 'due', 'tag', 'rhythm', 'project']);
 export type GroupBy = z.infer<typeof groupBySchema>;
+
+export const groupByLabels: Record<GroupBy, string> = {
+  status: 'status',
+  assignee: 'assignee',
+  reviewer: 'reviewer',
+  due: 'due date',
+  tag: 'tag',
+  rhythm: 'rhythm',
+  project: 'project',
+};
 
 /** What an issue screen shows. An empty list doesn't filter. A task has to match every list, by any of its values. */
 export const viewConfigSchema = z.object({
