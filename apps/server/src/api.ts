@@ -3,6 +3,7 @@ import { config } from './config.ts';
 import { connect } from './db/client.ts';
 import { sendOut, sendUntilStopped } from './lib/outbound.ts';
 import { createSealer } from './lib/seal.ts';
+import { createAgentRunner } from './modules/agents/runner.ts';
 import { createLlm } from './modules/assistant/llm.ts';
 import { createLiveBoards } from './modules/boards/live.ts';
 import { startCalendarSync } from './modules/integrations/calendar.ts';
@@ -20,12 +21,17 @@ const google =
   config.google &&
   createGoogle({ ...config.google, redirectUri: `${webOrigin}${googleCallbackPath}`, send: sendOut });
 const live = createLiveBoards({ db });
+const llm = config.llm && createLlm({ ...config.llm, send: sendUntilStopped });
+const agents = createAgentRunner({ db, llm });
+// The web app keeps working when this fails.
+await agents.recover().catch(console.error);
 const app = createApp({
   db,
   live,
   webOrigin,
   integrations: { sealer, send: sendOut, google, gitlabUrl, hasSlackApp: config.slack !== null },
-  llm: config.llm && createLlm({ ...config.llm, send: sendUntilStopped }),
+  llm,
+  agents,
 });
 const server = Bun.serve({
   port: config.port,
@@ -52,7 +58,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     await live.stop();
     // Lets running requests finish. Limited, because Bun 1.3 never settles this once a WebSocket has been open.
     await Promise.race([server.stop(), Bun.sleep(3000)]);
-    await Promise.all([reminders.stop(), calendarSync.stop()]);
+    await Promise.all([agents.stop(), reminders.stop(), calendarSync.stop()]);
     await delivery.stop();
     await slack?.stop();
     await close();

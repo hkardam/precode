@@ -1,5 +1,7 @@
 import {
   activityKindSchema,
+  agentNameSchema,
+  agentRunStatusSchema,
   chatMessageSchema,
   botModeSchema,
   channelKindSchema,
@@ -12,6 +14,7 @@ import {
   taskStatusSchema,
   tokenScopeSchema,
   trackerProviderSchema,
+  type AgentSource,
   type RuleKind,
   type Section,
   type Tag,
@@ -45,6 +48,8 @@ export const commentKindEnum = pgEnum('comment_kind', values(commentKindSchema.o
 export const tokenScopeEnum = pgEnum('token_scope', values(tokenScopeSchema.options));
 export const activityKindEnum = pgEnum('activity_kind', values(activityKindSchema.options));
 
+export const agentNameEnum = pgEnum('agent_name', values(agentNameSchema.options));
+export const agentRunStatusEnum = pgEnum('agent_run_status', values(agentRunStatusSchema.options));
 export const botModeEnum = pgEnum('bot_mode', values(botModeSchema.options));
 export const channelKindEnum = pgEnum('channel_kind', values(channelKindSchema.options));
 export const linkAccessEnum = pgEnum('link_access', values(linkAccessSchema.options));
@@ -601,6 +606,35 @@ export const activity = pgTable(
     createdAt: at().notNull().default(sql`clock_timestamp()`),
   },
   (t) => [index().on(t.taskNumber), index().on(t.createdAt)],
+);
+
+/** Each time an agent worked on a task, with the report it left. */
+export const agentRuns = pgTable(
+  'agent_runs',
+  {
+    id: id(),
+    agent: agentNameEnum().notNull(),
+    taskNumber: taskNumber(),
+    /** The version of the solution it read. */
+    taskVersion: integer().notNull(),
+    startedById: uuid()
+      .notNull()
+      .references(() => users.id),
+    status: agentRunStatusEnum().notNull().default('running'),
+    /** What it is doing, in words for people. */
+    step: text().notNull(),
+    /** Set when it is done. */
+    report: text(),
+    sources: jsonb().$type<AgentSource[]>().notNull().default([]),
+    /** Set when it failed, in words for people. */
+    problem: text(),
+    startedAt: at().notNull().defaultNow(),
+    finishedAt: at(),
+  },
+  (t) => [
+    index().on(t.taskNumber, t.agent, t.startedAt),
+    uniqueIndex('agent_runs_one_running').on(t.taskNumber, t.agent).where(sql`${t.status} = 'running'`),
+  ],
 );
 
 /** Events waiting to be sent to chat. Rows are deleted once everyone has been told. */

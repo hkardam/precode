@@ -111,6 +111,7 @@ export function permissionsFor(task: TaskFacts, actor: ProjectActor): TaskPermis
     withdraw: isAssignee && task.status === 'submitted',
     addNotes: isReviewer && ['submitted', 'changes'].includes(task.status),
     review: isReviewer && task.status === 'submitted',
+    evaluate: task.isCadenceOn && isWorker && task.status === 'submitted',
     revoke: isReviewer && task.status === 'approved',
     start: isAssignee && mayStart(task),
     finish: (isAssignee || isReviewer) && task.status === 'in_progress',

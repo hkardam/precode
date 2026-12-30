@@ -70,7 +70,7 @@ function Rules({ project, rules: { files, can } }: { project: Project; rules: Ru
         </Button>
       </div>
       <p className="notice rules__note">
-        These files are saved for the project, but Cadence doesn’t follow them yet. Download them to use them in a repository.
+        Cadence compares plans in review with these files. Download them to use them in a repository.
       </p>
       {files.length === 0 && (
         <EmptyState title="No coding rules yet">

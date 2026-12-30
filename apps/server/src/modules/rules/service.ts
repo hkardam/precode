@@ -15,8 +15,6 @@ import { conflict, invalid, notFound, orNameTaken } from '../../lib/errors.ts';
 import { assertMaintains, projectOf } from '../projects/access.ts';
 import { canManageRole, type Actor } from '../tasks/policy.ts';
 
-// Nothing follows these yet. They are only stored, like the project's prompts.
-
 const isRule = (projectId: string, id: string) => and(eq(rules.id, id), eq(rules.projectId, projectId));
 
 const toSummary = (row: typeof rules.$inferSelect, updatedBy: { id: string; name: string }): RuleSummary => ({

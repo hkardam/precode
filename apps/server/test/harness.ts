@@ -1,6 +1,7 @@
 import { createClient, defaultTagColor, type ProjectRole } from '@cadence/contracts';
 import type { Send } from '../src/lib/outbound.ts';
 import { createSealer } from '../src/lib/seal.ts';
+import { createAgentRunner } from '../src/modules/agents/runner.ts';
 import type { Llm } from '../src/modules/assistant/llm.ts';
 import { createLiveBoards } from '../src/modules/boards/live.ts';
 import { createGoogle } from '../src/modules/integrations/google.ts';
@@ -36,12 +37,14 @@ export async function startTestApp(name: string, send: Send = refuse, { hasSlack
   const google = createGoogle({ clientId: 'client', clientSecret: 'secret', redirectUri, send });
   const logError = (error: unknown) => void errors.push(error);
   const live = createLiveBoards({ db, logError });
+  const agents = createAgentRunner({ db, llm, logError });
   const app = createApp({
     db,
     live,
     webOrigin,
     integrations: { sealer, send, google, gitlabUrl: 'https://gitlab.com', hasSlackApp },
     llm,
+    agents,
     logError,
   });
   const passwordHash = await Bun.password.hash(password, { algorithm: 'argon2id', memoryCost: 1024, timeCost: 1 });
@@ -85,6 +88,7 @@ export async function startTestApp(name: string, send: Send = refuse, { hasSlack
   return {
     app,
     live,
+    agents,
     sealer,
     google,
     db,
@@ -92,6 +96,7 @@ export async function startTestApp(name: string, send: Send = refuse, { hasSlack
     addUser,
     addProject,
     async stop() {
+      await agents.stop();
       await close();
       await admin.unsafe(`drop database if exists ${database} with (force)`);
       await admin.end();

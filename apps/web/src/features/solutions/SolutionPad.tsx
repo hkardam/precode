@@ -1,6 +1,7 @@
 import { sectionTypeLabels, type NoteKind, type TaskDetail } from '@cadence/contracts';
 import { Button, EmptyState } from '@cadence/ui';
 import { useState } from 'react';
+import { PlanEval } from '../agents/PlanEval.tsx';
 import { NoteForm } from './Notes.tsx';
 import { OrphanedNotes, PadFrame, sectionElementId, SectionNotes, SectionTag } from './PadFrame.tsx';
 import { SectionView } from './SectionView.tsx';
@@ -26,7 +27,8 @@ export function SolutionPad({ task, showNotes, saveRef }: SolutionPadProps) {
 function SolutionReader({ task, showNotes }: { task: TaskDetail; showNotes: boolean }) {
   const [writing, setWriting] = useState<{ sectionId: string; kind: NoteKind } | null>(null);
   return (
-    <PadFrame task={task}>
+    // Without a rhythm, Cadence is off in the project.
+    <PadFrame task={task} after={task.status === 'submitted' && task.rhythm && <PlanEval task={task} />}>
       {!task.sections.length && (
         <EmptyState
           title={

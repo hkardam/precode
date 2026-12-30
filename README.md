@@ -119,7 +119,7 @@ Each project keeps documents under **Cadence → Documents**: text, Markdown, JS
 
 ## Coding rules
 
-**Cadence → Coding rules** holds a project's rules and skills as Markdown files of up to 100 KB. A rule applies to the files in its scope. A skill is a guide for one kind of work, saved as `<name>/SKILL.md` with a name and description in its front matter. Everyone in the project can read them, and maintainers change them. They are only stored for now: nothing in Cadence follows them yet.
+**Cadence → Coding rules** holds a project's rules and skills as Markdown files of up to 100 KB. A rule applies to the files in its scope. A skill is a guide for one kind of work, saved as `<name>/SKILL.md` with a name and description in its front matter. Everyone in the project can read them, and maintainers change them. [Plan evaluation](#agents) compares plans with them.
 
 - The **scope** says what a rule or skill is for: some of the project's repos, and in them the files that match patterns such as `server/**`. Each part left empty means all. The patterns are the `paths` list in the file's front matter, so downloads and templates keep them. The repos are saved in Cadence and not in the file, so templates leave them out, and using a template asks for them when the project has several.
 - When a repo is removed from the project, its rules keep the name and show a warning, instead of applying everywhere.
@@ -163,9 +163,30 @@ It is off until `apps/server/.env` says which model to use. For Gemini, the defa
 - Everyone with an account can use it, on the server's key. There is no limit per person yet, so set a spending limit with the provider, and add one before opening Cadence to the internet.
 - Answers are streamed, so a reverse proxy must not buffer `/api/assistant/messages`.
 
-Maintainers can write a project's prompts under the project's **Cadence** tab: its personality, how it summarises and replies to issues, and its protocol. They are only stored for now, and nothing reads them yet.
+Maintainers can write a project's prompts under the project's **Cadence** tab: its personality, how it summarises and replies to issues, and its protocol. The [agents](#agents) follow them. The chat doesn't.
 
 The same tab has two switches: **Enable Cadence**, the main switch, and **Run a diff check after each plan change**. Everyone in the project sees them, and maintainers change them. The main switch turns on the [rhythm](#tags-and-rhythm) of tasks. The diff check is only stored for now.
+
+## Agents
+
+Agents work on a task in the background when someone asks, and leave a report. They use the model set up for the [assistant](#assistant).
+
+**Plan evaluation** is the first. While a task is in review and Cadence is on in its project, **Evaluate plan** at the end of the solution compares the plan with the project's documents and coding rules. It reports core changes, conflicts, possible bugs, wrong assumptions and gaps. Everyone in the project can read the latest report, and everyone but guests can run it. It only advises: it approves nothing and never sees the code.
+
+- The task, its solution and the files it is compared with are sent to the model's provider.
+- The project's prompts decide how the report reads. The protocol comes before the other two.
+- Rules count when they are for one of the task's repos. Skills and documents are all read if they fit, up to 200,000 characters together with the rules and 60,000 per file. Otherwise the model first chooses from their names. The report lists what was read.
+
+How the code is laid out, in `apps/server/src/modules/agents`:
+
+| File | What it does |
+|---|---|
+| `agent.ts` | What an agent is: a name and a workflow that takes steps and asks the model |
+| `runner.ts` | Runs agents, one at a time per task and agent, for up to 10 minutes, and saves the result. In memory, so run one API server |
+| `instructions.ts`, `knowledge.ts`, `task-text.ts` | Shared parts: the project's prompts, its files, and a task as text |
+| `plan-eval/` | One agent: its workflow, its job in words, who may start it, and its routes |
+
+To add an agent, add its name to `packages/contracts/src/agents.ts`, create a migration, and make a folder like `plan-eval/`. In the web app, `features/agents/AgentReportView.tsx` shows any agent's report.
 
 ## Tags and rhythm
 
@@ -242,7 +263,7 @@ Local development needs no configuration. To change a port or the database, copy
 
 1. Email: verifying addresses, resetting passwords and sending invitations
 2. Comparing the code in a merge request with the approved solution, as part of `cadence check`
-3. Letting the assistant see projects, follow their Cadence prompts, and answer when `@Cadence` is mentioned
+3. Letting the assistant chat see projects, follow their Cadence prompts, and answer when `@Cadence` is mentioned
 4. The rest of a project's **Cadence** tab: running the diff check after each plan change
 5. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
 6. `apps/desktop`, in Electron

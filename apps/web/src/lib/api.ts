@@ -97,6 +97,12 @@ export const queries = {
   tasks: (filter: TaskFilter) =>
     queryOptions({ queryKey: ['tasks', filter], queryFn: () => api.tasks(filter), placeholderData: keepPreviousData }),
   task: (key: string) => queryOptions({ queryKey: ['task', key.toUpperCase()], queryFn: () => api.task(key) }),
+  planEval: (key: string) =>
+    queryOptions({
+      queryKey: ['plan-eval', key.toUpperCase()],
+      queryFn: () => api.planEval(key),
+      refetchInterval: ({ state }) => (state.data?.running ? 2000 : false),
+    }),
 };
 
 /** Shows a changed task at once and marks every list that might include it as out of date. */

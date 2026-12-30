@@ -225,6 +225,8 @@ export const taskPermissionsSchema = z.object({
   withdraw: z.boolean(),
   addNotes: z.boolean(),
   review: z.boolean(),
+  /** Ask Cadence to evaluate the plan. */
+  evaluate: z.boolean(),
   revoke: z.boolean(),
   start: z.boolean(),
   finish: z.boolean(),

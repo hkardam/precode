@@ -54,11 +54,11 @@ const prompt = z
   .max(10_000)
   .refine((text) => !text.includes('\0'), 'This is not text');
 
-/** Instructions for Cadence in one project. An empty one is not set. They are only stored for now. */
+/** Instructions for Cadence in one project. An empty one is not set. Its agents follow them. */
 export const projectPromptsSchema = z.object({
   /** How Cadence comes across. */
   personality: prompt,
-  /** How it summarises, and answers in the discussion of an issue. */
+  /** How it summarises, writes reports, and answers in the discussion of an issue. */
   replies: prompt,
   /** The rules it has to keep to. */
   protocol: prompt,

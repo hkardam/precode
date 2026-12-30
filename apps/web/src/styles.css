@@ -3054,3 +3054,56 @@ h3.sec__title {
 .list-part:not([open]) > summary > svg {
   transform: rotate(-90deg);
 }
+
+/* What an agent wrote about a task, at the end of the solution */
+.pad__foot:has(+ .agent-report) {
+  border-radius: 0;
+}
+
+.agent-report {
+  border-top: 1px solid var(--border);
+}
+
+.agent-report > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  list-style: none;
+}
+
+.agent-report > summary::-webkit-details-marker {
+  display: none;
+}
+
+.agent-report > summary > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-muted);
+  transition: transform .15s ease;
+}
+
+.agent-report:not([open]) > summary > svg {
+  transform: rotate(-90deg);
+}
+
+.agent-report__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.agent-report__body summary {
+  cursor: pointer;
+}
+
+.pad--full .agent-report > summary, .pad--full .agent-report__body {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding-left: var(--space-8);
+  padding-right: var(--space-6);
+}

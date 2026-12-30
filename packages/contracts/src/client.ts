@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agentStateSchema } from './agents.ts';
 import {
   answerEventSchema,
   assistantSchema,
@@ -349,6 +350,11 @@ export function createClient({
     revoke: (key: string) => request('POST', `${task(key)}/revoke`, taskDetailSchema),
     start: (key: string) => request('POST', `${task(key)}/start`, taskDetailSchema),
     finish: (key: string) => request('POST', `${task(key)}/finish`, taskDetailSchema),
+
+    planEval: (key: string) => request('GET', `${task(key)}/plan-eval`, agentStateSchema),
+    /** Starts it and returns at once. Ask for `planEval` to follow it. */
+    startPlanEval: (key: string, input: AtVersionInput) =>
+      request('POST', `${task(key)}/plan-eval`, agentStateSchema, input),
 
     addNote: (key: string, input: CreateNoteInput) => request('POST', `${task(key)}/notes`, taskDetailSchema, input),
     replyToNote: (id: string, input: MessageInput) => request('POST', `${note(id)}/replies`, taskDetailSchema, input),

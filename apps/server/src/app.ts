@@ -7,6 +7,8 @@ import { ZodError } from 'zod';
 import type { Db } from './db/client.ts';
 import { AppError, notFound } from './lib/errors.ts';
 import type { AppEnv } from './lib/http.ts';
+import { planEvalRoutes } from './modules/agents/plan-eval/routes.ts';
+import type { AgentRunner } from './modules/agents/runner.ts';
 import { authRoutes, requireActor } from './modules/auth/routes.ts';
 import { tokenRoutes } from './modules/auth/token-routes.ts';
 import type { Llm } from './modules/assistant/llm.ts';
@@ -31,12 +33,13 @@ export interface AppOptions {
   integrations: IntegrationOptions;
   /** Null when no model is set up. */
   llm: Llm | null;
+  agents: AgentRunner;
   logError?: (error: unknown) => void;
 }
 
 const isPicturePath = (path: string) => /^\/api\/boards\/[^/]+\/files\//.test(path);
 
-export function createApp({ db, webOrigin, live, integrations, llm, logError = console.error }: AppOptions) {
+export function createApp({ db, webOrigin, live, integrations, llm, agents, logError = console.error }: AppOptions) {
   const app = new Hono<AppEnv>().basePath('/api');
 
   app.use(secureHeaders());
@@ -78,6 +81,7 @@ export function createApp({ db, webOrigin, live, integrations, llm, logError = c
   app.route('/google', googleRoutes(db, integrations, { webOrigin, logError }));
   app.route('/tasks', taskRoutes(db));
   app.route('/tasks', solutionRoutes(db));
+  app.route('/tasks', planEvalRoutes(db, agents));
   app.route('/comments', commentRoutes(db));
   app.route('/notes', noteRoutes(db));
 

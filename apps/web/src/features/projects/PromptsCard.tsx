@@ -16,7 +16,7 @@ const fields: { name: keyof ProjectPrompts; label: string; hint: string; placeho
   {
     name: 'replies',
     label: 'Summaries and issue replies',
-    hint: 'How it sums things up, and answers in the discussion of an issue.',
+    hint: 'How it sums things up and writes its reports, such as the evaluation of a plan.',
     placeholder: 'Start with the decision, then list open questions. No more than five bullets.',
   },
   {
@@ -60,7 +60,7 @@ function PromptsForm({ project, saved }: { project: Project; saved: ProjectPromp
 
   return (
     <form className="pc-card__body stack-sm" onSubmit={onSubmit}>
-      <p className="notice">These prompts are saved for the project, but Cadence doesn’t follow them yet.</p>
+      <p className="notice">Cadence follows these when it evaluates a plan in review. The assistant chat doesn’t use them.</p>
       {fields.map(({ name, label, hint, placeholder }) => (
         <Field key={name} label={label} hint={hint}>
           <textarea

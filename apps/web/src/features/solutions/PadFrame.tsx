@@ -14,10 +14,12 @@ export interface PadFrameProps {
   saveStatus?: ReactNode;
   banner?: ReactNode;
   footer?: ReactNode;
+  /** Goes below everything else in the box. */
+  after?: ReactNode;
   children: ReactNode;
 }
 
-export function PadFrame({ task, saveStatus, banner, footer, children }: PadFrameProps) {
+export function PadFrame({ task, saveStatus, banner, footer, after, children }: PadFrameProps) {
   const [isFull, setIsFull] = useState(false);
   const open = task.notes.filter((note) => !note.resolved).length;
   const resolved = task.notes.length - open;
@@ -79,6 +81,7 @@ export function PadFrame({ task, saveStatus, banner, footer, children }: PadFram
         <div className="pad__secs">{children}</div>
       </div>
       {footer && <div className="pad__foot">{footer}</div>}
+      {after}
     </section>
   );
 }
