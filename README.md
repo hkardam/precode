@@ -37,10 +37,11 @@ apps/
   server/      API, business rules and database (Bun, Hono, Drizzle, Postgres)
   web/         Web app (React, Vite)
   cli/         The `cadence` command, for developers and GitLab CI (runs on Node 20 or newer)
+  desktop/     Desktop app (Electron, React)
 packages/
   contracts/   Request and response types, validation, and the typed API client
   ui/          Design tokens and shared React components
-  workspace/   Local git and the saved sign-in, for the command line and later the desktop app
+  workspace/   Local git and the saved sign-in, for the command line and the desktop app
 infra/         Local Postgres, the command line's Docker image, the GitLab job and the Slack app
 docs/prototype/  The original static prototype, kept as the design reference. It still uses the old name, PreCode
 ```
@@ -51,7 +52,20 @@ Rules that keep it tidy:
 - Each server module keeps its rules in `service.ts`. Routes only translate HTTP, and bots will do the same for chat.
 - Who may do what is decided in `apps/server/src/modules/tasks/policy.ts`. The API sends the result as `can`, so clients never repeat the rules.
 - Changes that people should hear about are queued in the same transaction (`modules/notices`), then sent to chat. A chat app only has to supply a `Messenger`.
-- `apps/cli` and `packages/workspace` must use `node:` APIs, not `Bun.*`: they run on Node, and so will the desktop app.
+- `apps/cli` and `packages/workspace` must use `node:` APIs, not `Bun.*`: they run on Node, and so does the main process of `apps/desktop`.
+
+## The desktop app
+
+```sh
+bun run dev:desktop
+```
+
+It opens one folder and shows its files, a plain text editor, git and terminals. It doesn't need the server or an account yet. On Linux, `bun install` compiles the terminal package ([node-pty](https://github.com/microsoft/node-pty)), which needs Python, `make` and a C++ compiler.
+
+- **Files** can be created, renamed, moved and put in the trash, also with a right click. The editor opens UTF-8 text up to 5 MB, and asks before it replaces a file that another program changed.
+- **Changes** stages, discards, compares and commits. The bar at the bottom switches branches, fetches, pulls and pushes. Git runs with your own settings and sign-in, but can't ask for a password there. Use the terminal for that.
+- The page is sandboxed. It can only ask for what is listed in `apps/desktop/src/shared/api.ts`, which `src/main/requests.ts` answers. The git commands are in `packages/workspace`.
+- Files and git are read again every two seconds while the window is visible, instead of watching the whole folder.
 
 ## The `cadence` command
 
@@ -266,4 +280,4 @@ Local development needs no configuration. To change a port or the database, copy
 3. Letting the assistant chat see projects, follow their Cadence prompts, and answer when `@Cadence` is mentioned
 4. The rest of a project's **Cadence** tab: running the diff check after each plan change
 5. A Google Chat bot that answers, Google Meet, and keeping issues in sync with GitHub and GitLab in both directions
-6. `apps/desktop`, in Electron
+6. The desktop app: signing in, tasks and `cadence check` next to the code, and installers

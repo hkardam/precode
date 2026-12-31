@@ -1,11 +1,4 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const run = promisify(execFile);
-
-export class GitError extends Error {
-  override readonly name = 'GitError';
-}
+import { GitError, runGit } from './run-git.ts';
 
 export interface ChangedFile {
   path: string;
@@ -14,16 +7,7 @@ export interface ChangedFile {
   deleted: number | null;
 }
 
-async function git(cwd: string, ...args: string[]): Promise<string> {
-  try {
-    const { stdout } = await run('git', args, { cwd, maxBuffer: 64 * 1024 * 1024 });
-    return stdout;
-  } catch (error) {
-    const { code, stderr } = error as NodeJS.ErrnoException & { stderr?: string };
-    if (code === 'ENOENT') throw new GitError('Git is not installed, or this folder no longer exists.');
-    throw new GitError(stderr?.trim() || `git ${args[0]} failed.`);
-  }
-}
+const git = async (cwd: string, ...args: string[]): Promise<string> => (await runGit(cwd, args)).toString();
 
 const attempt = (cwd: string, ...args: string[]): Promise<string | null> =>
   git(cwd, ...args).then(
